@@ -15,11 +15,18 @@ enum class NeteaseAudioSourcePreference(
 
     fun usesGdMusic(): Boolean = this != OFFICIAL_ONLY
 
-    fun cacheNamespace(): String = when (this) {
-        GD_MUSIC_FIRST -> "gd_first_v1"
-        OFFICIAL_FIRST -> "official_gd_v1"
-        GD_MUSIC_ONLY -> "gd_only_v1"
-        OFFICIAL_ONLY -> ""
+    fun cacheNamespace(
+        gdMusicServiceLine: GdMusicServiceLine = GdMusicServiceLine.DEVELOPER_API
+    ): String {
+        val base = when (this) {
+            GD_MUSIC_FIRST -> "gd_first_v1"
+            OFFICIAL_FIRST -> "official_gd_v1"
+            GD_MUSIC_ONLY -> "gd_only_v1"
+            OFFICIAL_ONLY -> ""
+        }
+        if (this == OFFICIAL_ONLY) return base
+        val lineNamespace = gdMusicServiceLine.cacheNamespace()
+        return if (lineNamespace.isEmpty()) base else "$base-$lineNamespace"
     }
 }
 

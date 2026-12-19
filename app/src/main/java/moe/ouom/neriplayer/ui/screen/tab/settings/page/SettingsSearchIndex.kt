@@ -113,6 +113,7 @@ internal fun AutoSettingInfo.settingsPage(): SettingsPage? {
     }
     if (
         keyName == "netease_playback_source" ||
+        keyName == "gd_music_service_line" ||
         keyName == "netease_scrobble_enabled" ||
         keyName == "netease_local_scrobble_enabled" ||
         keyName == "bili_scrobble_enabled" ||
@@ -1080,6 +1081,17 @@ private val SettingSearchAliases = mapOf(
         "网易云播放源",
         "播放源",
         "切换音源"
+    ),
+    "gd_music_service_line" to listOf(
+        "gd music service line",
+        "gd music channel",
+        "gdmusic web",
+        "gd music 线路",
+        "gd music 渠道",
+        "国内网页版",
+        "国际网页版",
+        "开发者 api",
+        "网页源"
     ),
     "netease_scrobble_enabled" to listOf(
         "netease scrobble",

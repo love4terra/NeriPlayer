@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.scrobble.BiliPlaybackScrobbleController
 import moe.ouom.neriplayer.core.player.scrobble.NeteasePlaybackScrobbleController
 import moe.ouom.neriplayer.data.model.netease.playback.NeteasePlaybackSourcePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLinePreferencePolicy
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.platform.scrobble.BiliPlaybackHistoryReporter
@@ -45,6 +46,9 @@ internal fun PlayerManager.applyInitialNeteaseSourceAndScrobblePreferences(
     neteasePlaybackSourcePreference = NeteasePlaybackSourcePreferencePolicy.fromStorage(
         initialPlaybackPreferences.neteasePlaybackSource
     )
+    gdMusicServiceLine = GdMusicServiceLinePreferencePolicy.fromStorage(
+        initialPlaybackPreferences.gdMusicServiceLine
+    )
     neteaseScrobbleEnabled = initialPlaybackPreferences.neteaseScrobbleEnabled
     neteaseLocalScrobbleEnabled = initialPlaybackPreferences.neteaseLocalScrobbleEnabled
     biliScrobbleEnabled = initialPlaybackPreferences.biliScrobbleEnabled
@@ -61,6 +65,18 @@ internal fun PlayerManager.observeNeteaseSourceAndScrobbleSettings() {
                 scheduleQualityRefresh(
                     source = PlaybackAudioSource.NETEASE,
                     reason = "netease_playback_source_changed"
+                )
+            }
+        }
+    }
+    ioScope.launch {
+        settingsRepo.gdMusicServiceLineFlow.collect { serviceLine ->
+            val previousLine = gdMusicServiceLine
+            gdMusicServiceLine = serviceLine
+            if (previousLine != serviceLine) {
+                scheduleQualityRefresh(
+                    source = PlaybackAudioSource.NETEASE,
+                    reason = "gd_music_service_line_changed"
                 )
             }
         }

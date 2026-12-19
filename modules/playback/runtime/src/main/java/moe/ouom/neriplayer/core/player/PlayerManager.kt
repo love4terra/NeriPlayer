@@ -46,6 +46,7 @@ import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.core.player.scrobble.BiliPlaybackScrobbleController
 import moe.ouom.neriplayer.core.player.scrobble.NeteasePlaybackScrobbleController
 import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePreference
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -490,6 +491,8 @@ object PlayerManager {
     internal var keepPlaybackModeStateEnabled = true
     @Volatile
     internal var neteasePlaybackSourcePreference = NeteaseAudioSourcePreference.GD_MUSIC_FIRST
+    @Volatile
+    internal var gdMusicServiceLine = GdMusicServiceLine.DEVELOPER_API
     @Volatile
     internal var neteaseAutoSourceSwitchEnabled = false
     @Volatile
@@ -1577,14 +1580,17 @@ object PlayerManager {
         youtubeQuality = ::effectiveYouTubeQuality,
         biliQuality = ::effectiveBiliQuality,
         neteaseQuality = ::effectiveNeteaseQuality,
-        neteaseSourceNamespace = { neteasePlaybackSourcePreference.cacheNamespace() }
+        neteaseSourceNamespace = {
+            neteasePlaybackSourcePreference.cacheNamespace(gdMusicServiceLine)
+        }
     )
 
     internal fun buildNeteasePlaybackCacheKey(
         songId: Long,
         preferredQuality: String,
         useFallbackNamespace: Boolean,
-        sourceNamespace: String = neteasePlaybackSourcePreference.cacheNamespace()
+        sourceNamespace: String =
+            neteasePlaybackSourcePreference.cacheNamespace(gdMusicServiceLine)
     ): String = PlaybackMediaItemFactory.neteaseCacheKey(
         songId = songId,
         preferredQuality = preferredQuality,

@@ -24,6 +24,8 @@ package moe.ouom.neriplayer.data.settings.playback
  */
 
 import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_NETEASE_PLAYBACK_SOURCE
+import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_GD_MUSIC_SERVICE_LINE
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLinePreferencePolicy
 import moe.ouom.neriplayer.data.model.netease.playback.NeteasePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_BILI_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_NETEASE_AUDIO_QUALITY
@@ -111,6 +113,7 @@ private const val PLAYBACK_KEEP_MODE_STATE_KEY = "keep_playback_mode_state"
 private const val PLAYBACK_NETEASE_AUTO_SOURCE_SWITCH_KEY = "netease_auto_source_switch"
 private const val PLAYBACK_NETEASE_LOCAL_SOURCE_FALLBACK_KEY = "netease_local_source_fallback"
 private const val PLAYBACK_NETEASE_PLAYBACK_SOURCE_KEY = "netease_playback_source"
+private const val PLAYBACK_GD_MUSIC_SERVICE_LINE_KEY = "gd_music_service_line"
 private const val PLAYBACK_NETEASE_SCROBBLE_ENABLED_KEY = "netease_scrobble_enabled"
 private const val PLAYBACK_NETEASE_LOCAL_SCROBBLE_ENABLED_KEY = "netease_local_scrobble_enabled"
 private const val PLAYBACK_BILI_SCROBBLE_ENABLED_KEY = "bili_scrobble_enabled"
@@ -276,6 +279,10 @@ private fun persistNormalizedPlaybackPreferenceSnapshot(
                     PLAYBACK_NETEASE_PLAYBACK_SOURCE_KEY,
                     normalizedSnapshot.neteasePlaybackSource
                 )
+                .putString(
+                    PLAYBACK_GD_MUSIC_SERVICE_LINE_KEY,
+                    normalizedSnapshot.gdMusicServiceLine
+                )
                 .putBoolean(
                     PLAYBACK_NETEASE_SCROBBLE_ENABLED_KEY,
                     normalizedSnapshot.neteaseScrobbleEnabled
@@ -432,6 +439,10 @@ fun Preferences.toPlaybackPreferenceSnapshot(): PlaybackPreferenceSnapshot {
             SettingsKeys.NETEASE_PLAYBACK_SOURCE,
             DEFAULT_NETEASE_PLAYBACK_SOURCE
         ),
+        gdMusicServiceLine = valueOr(
+            SettingsKeys.GD_MUSIC_SERVICE_LINE,
+            DEFAULT_GD_MUSIC_SERVICE_LINE
+        ),
         neteaseScrobbleEnabled = valueOr(SettingsKeys.NETEASE_SCROBBLE_ENABLED, true),
         neteaseLocalScrobbleEnabled = valueOr(SettingsKeys.NETEASE_LOCAL_SCROBBLE_ENABLED, true),
         biliScrobbleEnabled = valueOr(SettingsKeys.BILI_SCROBBLE_ENABLED, true),
@@ -565,6 +576,10 @@ private fun SharedPreferences.toCachedPlaybackPreferenceSnapshot(): PlaybackPref
         neteasePlaybackSource = prefs.stringOr(
             PLAYBACK_NETEASE_PLAYBACK_SOURCE_KEY,
             DEFAULT_NETEASE_PLAYBACK_SOURCE
+        ),
+        gdMusicServiceLine = prefs.stringOr(
+            PLAYBACK_GD_MUSIC_SERVICE_LINE_KEY,
+            DEFAULT_GD_MUSIC_SERVICE_LINE
         ),
         neteaseScrobbleEnabled =
             prefs.getBoolean(PLAYBACK_NETEASE_SCROBBLE_ENABLED_KEY, true),
@@ -742,6 +757,7 @@ fun PlaybackPreferenceSnapshot.sanitized(): PlaybackPreferenceSnapshot {
         ),
         defaultLyricSource = LyricSourcePreferencePolicy.normalize(defaultLyricSource),
         neteasePlaybackSource = NeteasePlaybackSourcePreferencePolicy.normalize(neteasePlaybackSource),
+        gdMusicServiceLine = GdMusicServiceLinePreferencePolicy.normalize(gdMusicServiceLine),
         maxCacheSizeBytes = CacheSizePolicy.normalizeCacheSizeBytes(maxCacheSizeBytes)
     )
 }

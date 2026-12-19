@@ -199,4 +199,18 @@ class PlaybackPreferenceSnapshotTest {
         assertTrue(snapshot.amllLyricsEnabled)
         assertEquals(1024L * 1024 * 1024, snapshot.maxCacheSizeBytes)
     }
+
+    @Test
+    fun `preferences preserve the GD Music service line`() {
+        val snapshot = preferencesOf(
+            SettingsKeys.GD_MUSIC_SERVICE_LINE to "domestic"
+        ).toPlaybackPreferenceSnapshot()
+
+        assertEquals("domestic", snapshot.gdMusicServiceLine)
+        assertEquals("api", PlaybackPreferenceSnapshot().gdMusicServiceLine)
+        assertEquals(
+            "api",
+            PlaybackPreferenceSnapshot(gdMusicServiceLine = "unknown").sanitized().gdMusicServiceLine
+        )
+    }
 }

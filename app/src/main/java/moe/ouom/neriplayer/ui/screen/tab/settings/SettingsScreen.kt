@@ -89,6 +89,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButto
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeSeedListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.usb.UsbExclusiveSettingsSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.NeteasePlaybackSourceSetting
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.GdMusicServiceLineSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.YouTubePlaybackSourceSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsGitHubDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsPreferenceDialogs
@@ -951,6 +952,12 @@ internal fun SettingsScreen(
                         SettingsPage.PlaybackSource to {
                             miuixSettingsSectionCardItem(key = "${selectedPage.name}:content") {
                                 NeteasePlaybackSourceSetting(
+                                    repository = repository,
+                                    highlightTargetId = settingsHighlightTargetId,
+                                    highlightPulse = settingsHighlightPulse,
+                                    onHighlightFinished = onSettingsHighlightFinished
+                                )
+                                GdMusicServiceLineSetting(
                                     repository = repository,
                                     highlightTargetId = settingsHighlightTargetId,
                                     highlightPulse = settingsHighlightPulse,

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.url
 
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePreference
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -101,5 +102,30 @@ class PlayerManagerNeteaseCacheKeyTest {
         assertEquals(keys.size, keys.toSet().size)
         assertEquals("netease-123-exhigh-gd_first_v1", keys[NeteaseAudioSourcePreference.GD_MUSIC_FIRST.ordinal])
         assertEquals("netease-123-exhigh", keys[NeteaseAudioSourcePreference.OFFICIAL_ONLY.ordinal])
+    }
+
+    @Test
+    fun gdMusicWebChannelsGetTheirOwnPlaybackCacheNamespace() {
+        val domestic = NeteaseAudioSourcePreference.GD_MUSIC_FIRST.cacheNamespace(
+            GdMusicServiceLine.DOMESTIC_WEB
+        )
+        val international = NeteaseAudioSourcePreference.GD_MUSIC_FIRST.cacheNamespace(
+            GdMusicServiceLine.INTERNATIONAL_WEB
+        )
+        val api = NeteaseAudioSourcePreference.GD_MUSIC_FIRST.cacheNamespace(
+            GdMusicServiceLine.DEVELOPER_API
+        )
+
+        assertEquals("gd_first_v1", api)
+        assertEquals("gd_first_v1-gd_web_domestic_v1", domestic)
+        assertEquals("gd_first_v1-gd_web_international_v1", international)
+        assertEquals(
+            "",
+            NeteaseAudioSourcePreference.OFFICIAL_ONLY.cacheNamespace(GdMusicServiceLine.DOMESTIC_WEB)
+        )
+        assertNotEquals(
+            PlayerManager.buildNeteasePlaybackCacheKey(123L, "exhigh", false, domestic),
+            PlayerManager.buildNeteasePlaybackCacheKey(123L, "exhigh", false, international)
+        )
     }
 }

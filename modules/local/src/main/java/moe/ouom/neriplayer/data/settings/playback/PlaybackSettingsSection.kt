@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.data.settings.playback
 import moe.ouom.neriplayer.platform.youtube.settings.DEFAULT_YOUTUBE_PLAYBACK_SOURCE
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_NETEASE_PLAYBACK_SOURCE
+import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_GD_MUSIC_SERVICE_LINE
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLinePreferencePolicy
 import moe.ouom.neriplayer.data.model.netease.playback.NeteasePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_BACKGROUND_BUFFER_MS
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_BIT_DEPTH_COMPATIBILITY
@@ -278,6 +280,22 @@ abstract class PlaybackSettingsSection protected constructor() {
         defaultValue = DEFAULT_NETEASE_PLAYBACK_SOURCE,
         titleRes = CoreCommonR.string.settings_netease_playback_source,
         descriptionRes = CoreCommonR.string.settings_netease_playback_source_desc,
+        iconRes = CoreCommonR.drawable.ic_netease_cloud_music
+    )
+
+    @AutoSetting(
+        key = "gd_music_service_line",
+        type = SettingValueType.String,
+        defaultString = DEFAULT_GD_MUSIC_SERVICE_LINE,
+        order = 1341,
+        ui = SettingUiType.Custom,
+        normalizer = GdMusicServiceLinePreferencePolicy::class
+    )
+    val gdMusicServiceLine = autoStringSetting(
+        key = "gd_music_service_line",
+        defaultValue = DEFAULT_GD_MUSIC_SERVICE_LINE,
+        titleRes = CoreCommonR.string.settings_gd_music_service_line,
+        descriptionRes = CoreCommonR.string.settings_gd_music_service_line_desc,
         iconRes = CoreCommonR.drawable.ic_netease_cloud_music
     )
 

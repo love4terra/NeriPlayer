@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
 import moe.ouom.neriplayer.platform.gdmusic.GdMusicRateLimiter.RequestTier
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -13,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class GdMusicSearchTrack(
     val id: String,
@@ -39,8 +41,22 @@ data class GdMusicResolvedUrl(
 class GdMusicClient(
     private val okHttpClient: OkHttpClient,
     private val baseUrl: String = DEFAULT_BASE_URL,
-    private val rateLimiter: GdMusicRateLimiter = GdMusicRateLimiter()
+    private val rateLimiter: GdMusicRateLimiter = GdMusicRateLimiter(),
+    private val serviceLineProvider: suspend () -> GdMusicServiceLine = { GdMusicServiceLine.DEVELOPER_API },
+    private val clockMs: () -> Long = System::currentTimeMillis
 ) {
+    private data class GdWebSiteConfig(
+        val version: String,
+        val offsetMs: Long,
+        val expiresAtMs: Long
+    )
+
+    private data class GdWebResponse(val code: Int, val body: String)
+
+    private val webSiteConfigLock = Any()
+    private val webSiteConfigs = HashMap<GdMusicServiceLine, GdWebSiteConfig>()
+    private val webDigestConstants = ConcurrentHashMap<GdMusicServiceLine, IntArray>()
+
     companion object {
         private const val TAG = "NERI-GdMusic"
         const val DEFAULT_BASE_URL = "https://music-api.gdstudio.xyz/api.php"
@@ -49,6 +65,9 @@ class GdMusicClient(
         const val NETEASE_MEDIA_REFERER = "https://music.163.com/"
         const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        private const val WEB_SITE_CONFIG_TTL_MS = 10 * 60 * 1000L
+        private val WEB_VERSION_REGEX =
+            Regex("""\bversion\s*:\s*["'](\d{4}\.\d{1,2}\.\d{1,2})["']""")
 
         fun normalizePreferredQuality(preferredQuality: String?): String {
             return when (preferredQuality?.trim()?.lowercase(Locale.ROOT)) {
@@ -121,8 +140,9 @@ class GdMusicClient(
         isPrefetch: Boolean = false
     ): GdMusicResolvedUrl? = withContext(Dispatchers.IO) {
         if (songId <= 0L) return@withContext null
+        val serviceLine = serviceLineProvider()
         val normalizedQuality = normalizePreferredQuality(preferredQuality)
-        val cacheKey = "netease:$songId:$normalizedQuality"
+        val cacheKey = "netease:${serviceLine.storageValue}:$songId:$normalizedQuality"
         rateLimiter.getCachedUrl(cacheKey)?.let { return@withContext it }
 
         if (rateLimiter.isInCooldown()) {
@@ -135,7 +155,8 @@ class GdMusicClient(
             source = "netease",
             trackId = songId.toString(),
             bitrates = bitrateLadderForQuality(preferredQuality),
-            tier = neteaseTier
+            tier = neteaseTier,
+            serviceLine = serviceLine
         )
         if (directUrl != null) {
             rateLimiter.putCachedUrl(cacheKey, directUrl)
@@ -151,7 +172,8 @@ class GdMusicClient(
             title = title,
             artist = artist,
             durationMs = durationMs,
-            tier = jooxTier
+            tier = jooxTier,
+            serviceLine = serviceLine
         ) ?: return@withContext null
 
         val jooxLadder = bitrateLadderForQuality(preferredQuality)
@@ -161,7 +183,8 @@ class GdMusicClient(
             source = "joox",
             trackId = matched.id,
             bitrates = jooxLadder,
-            tier = jooxTier
+            tier = jooxTier,
+            serviceLine = serviceLine
         ) ?: return@withContext null
 
         rateLimiter.putCachedUrl(cacheKey, jooxUrl)
@@ -172,7 +195,8 @@ class GdMusicClient(
         source: String,
         trackId: String,
         bitrates: List<Int>,
-        tier: RequestTier
+        tier: RequestTier,
+        serviceLine: GdMusicServiceLine
     ): GdMusicResolvedUrl? {
         for ((index, bitrate) in bitrates.withIndex()) {
             if (rateLimiter.isInCooldown()) return null
@@ -185,10 +209,17 @@ class GdMusicClient(
                     "source" to source,
                     "id" to trackId,
                     "br" to bitrate.toString()
-                )
+                ),
+                tier = effectiveTier,
+                serviceLine = serviceLine
             ) ?: continue
 
-            val parsed = parseResolvedUrl(responseBody, source = source, requestedBitrate = bitrate)
+            val parsed = parseResolvedUrl(
+                responseBody,
+                source = source,
+                requestedBitrate = bitrate,
+                serviceLine = serviceLine
+            )
             if (parsed != null) return parsed
         }
         return null
@@ -198,10 +229,13 @@ class GdMusicClient(
         title: String,
         artist: String,
         durationMs: Long,
-        tier: RequestTier
+        tier: RequestTier,
+        serviceLine: GdMusicServiceLine
     ): GdMusicSearchTrack? {
         val targetArtists = GdMusicTextMatcher.splitArtists(artist)
         val cacheKey = buildString {
+            append(serviceLine.storageValue)
+            append('|')
             append(GdMusicTextMatcher.compactText(title))
             append('|')
             append(targetArtists.joinToString(",") { GdMusicTextMatcher.compactText(it) })
@@ -220,7 +254,9 @@ class GdMusicClient(
                     "name" to keyword,
                     "count" to "10",
                     "pages" to "1"
-                )
+                ),
+                tier = tier,
+                serviceLine = serviceLine
             ) ?: return null
             val parsed = parseSearchTracks(body, source = "joox")
             rateLimiter.putCachedJooxSearch(cacheKey, parsed)
@@ -249,7 +285,16 @@ class GdMusicClient(
         )
     }
 
-    private fun executeApiGet(params: Map<String, String>): String? {
+    private fun executeApiGet(
+        params: Map<String, String>,
+        tier: RequestTier,
+        serviceLine: GdMusicServiceLine
+    ): String? {
+        if (serviceLine.isWebLine) return executeWebApiGet(params, serviceLine, tier)
+        return executeDeveloperApiGet(params)
+    }
+
+    private fun executeDeveloperApiGet(params: Map<String, String>): String? {
         val urlBuilder = baseUrl.toHttpUrl().newBuilder()
         params.forEach { (key, value) -> urlBuilder.addQueryParameter(key, value) }
         val request = Request.Builder()
@@ -286,10 +331,167 @@ class GdMusicClient(
         }
     }
 
+    /**
+     * 国内/国际网页版与开发者 API 使用同一套参数名，但增加了站点校验：
+     * 先读取 player.js 的版本与 /time 的服务器时间，再用站点 crc32.min.js 对应的
+     * 改常量 MD5 生成 s 参数。401 先刷新站点信息，再尝试从公开脚本学习新常量。
+     */
+    private fun executeWebApiGet(
+        params: Map<String, String>,
+        serviceLine: GdMusicServiceLine,
+        tier: RequestTier
+    ): String? {
+        val base = webBaseUrl(serviceLine)
+        val hostname = base.toHttpUrl().host
+        var refreshed = false
+        var adapted = false
+        var needsSlot = false
+        while (true) {
+            val config = getWebSiteConfig(serviceLine, tier) ?: return null
+            if (needsSlot && !rateLimiter.tryAcquireSlot(tier)) return null
+            needsSlot = false
+
+            val seconds = (clockMs() + config.offsetMs) / 1000L
+            val signTarget = params["name"] ?: params["id"] ?: ""
+            val signature = GdMusicWebDigest.signature(
+                encoded = GdMusicWebDigest.encodeComponent(signTarget),
+                hostname = hostname,
+                version = config.version,
+                seconds = seconds,
+                constants = webDigestConstants[serviceLine] ?: GdMusicWebDigest.defaultWebConstants()
+            )
+            val url = buildWebApiUrl(serviceLine, params, signature)
+            val response = executeWebGet(url, serviceLine) ?: return null
+
+            when (response.code) {
+                in 200..299 -> return response.body
+                401 -> {
+                    if (!refreshed) {
+                        synchronized(webSiteConfigLock) { webSiteConfigs.remove(serviceLine) }
+                        refreshed = true
+                        needsSlot = true
+                        continue
+                    }
+                    if (!adapted) {
+                        adapted = true
+                        if (tryAdaptWebDigest(serviceLine, tier)) {
+                            needsSlot = true
+                            continue
+                        }
+                    }
+                    NPLogger.w(TAG, "GD Music网页校验失败 line=${serviceLine.storageValue}")
+                    return null
+                }
+                else -> {
+                    NPLogger.w(TAG, "GD Music网页HTTP失败 code=${response.code} line=${serviceLine.storageValue}")
+                    return null
+                }
+            }
+        }
+    }
+
+    private fun webBaseUrl(serviceLine: GdMusicServiceLine): String =
+        serviceLine.webBaseUrl ?: DEFAULT_ORIGIN
+
+    private fun buildWebApiUrl(
+        serviceLine: GdMusicServiceLine,
+        params: Map<String, String>,
+        signature: String
+    ): String {
+        val query = params.entries.joinToString("&") { (key, value) ->
+            GdMusicWebDigest.encodeComponent(key) + "=" + GdMusicWebDigest.encodeComponent(value)
+        }
+        return webBaseUrl(serviceLine) + "/api.php?" + query + "&s=" + signature
+    }
+
+    private fun executeWebGet(url: String, serviceLine: GdMusicServiceLine): GdWebResponse? {
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Referer", webBaseUrl(serviceLine) + "/")
+            .header("Origin", webBaseUrl(serviceLine))
+            .header("User-Agent", BROWSER_USER_AGENT)
+            .header("Accept", "application/json, text/plain, */*")
+            .build()
+
+        return try {
+            okHttpClient.newCall(request).execute().use { response ->
+                if (response.code == 429) {
+                    val retryAfter = response.header("Retry-After")?.trim()?.toLongOrNull()
+                    rateLimiter.recordRateLimited(retryAfter)
+                    NPLogger.w(TAG, "GD Music网页请求触发HTTP 429限流 retryAfter=$retryAfter")
+                    return null
+                }
+                GdWebResponse(response.code, response.body.string())
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (io: IOException) {
+            NPLogger.w(TAG, "GD Music网页网络请求异常: ${io.message}")
+            null
+        } catch (t: Exception) {
+            NPLogger.w(TAG, "GD Music网页请求异常", t)
+            null
+        }
+    }
+
+    private fun getWebSiteConfig(
+        serviceLine: GdMusicServiceLine,
+        tier: RequestTier
+    ): GdWebSiteConfig? {
+        synchronized(webSiteConfigLock) {
+            val cached = webSiteConfigs[serviceLine]
+            if (cached != null && clockMs() < cached.expiresAtMs) return cached
+
+            val base = webBaseUrl(serviceLine)
+            if (!rateLimiter.tryAcquireSlot(tier)) return null
+            val script = executeWebGet(base + "/js/player.js", serviceLine)
+            if (script == null || script.code !in 200..299) {
+                NPLogger.w(TAG, "GD Music网页版本信息读取失败 code=${script?.code}")
+                return null
+            }
+            if (!rateLimiter.tryAcquireSlot(tier)) return null
+            val timeResponse = executeWebGet(base + "/time", serviceLine)
+            if (timeResponse == null || timeResponse.code !in 200..299) {
+                NPLogger.w(TAG, "GD Music网页服务器时间读取失败 code=${timeResponse?.code}")
+                return null
+            }
+            val receivedAt = clockMs()
+            val seconds = timeResponse.body.trim().toDoubleOrNull()
+            val version = WEB_VERSION_REGEX.find(script.body)?.groupValues?.get(1)
+            if (version == null || seconds == null ||
+                seconds < 1_000_000_000.0 || seconds > 10_000_000_000.0
+            ) {
+                NPLogger.w(TAG, "GD Music网页协议信息无效 line=${serviceLine.storageValue}")
+                return null
+            }
+            val offsetMs = (seconds * 1000.0).toLong() - receivedAt
+            val config = GdWebSiteConfig(
+                version = version,
+                offsetMs = offsetMs,
+                expiresAtMs = receivedAt + WEB_SITE_CONFIG_TTL_MS
+            )
+            webSiteConfigs[serviceLine] = config
+            return config
+        }
+    }
+
+    private fun tryAdaptWebDigest(serviceLine: GdMusicServiceLine, tier: RequestTier): Boolean {
+        if (!rateLimiter.tryAcquireSlot(tier)) return false
+        val response = executeWebGet(webBaseUrl(serviceLine) + "/js/crc32.min.js", serviceLine)
+            ?: return false
+        if (response.code !in 200..299) return false
+        val learned = GdMusicWebDigest.learnConstantsFromScript(response.body) ?: return false
+        webDigestConstants[serviceLine] = learned
+        NPLogger.d(TAG, "GD Music网页校验脚本已自动适配 line=${serviceLine.storageValue}")
+        return true
+    }
+
     internal fun parseResolvedUrl(
         rawBody: String,
         source: String,
-        requestedBitrate: Int
+        requestedBitrate: Int,
+        serviceLine: GdMusicServiceLine = GdMusicServiceLine.DEVELOPER_API
     ): GdMusicResolvedUrl? {
         val trimmed = rawBody.trim()
         if (!trimmed.startsWith("{")) return null
@@ -299,7 +501,13 @@ class GdMusicClient(
             return null
         }
         val payload = root.optJSONObject("data") ?: root
-        val normalizedUrl = normalizeMediaUrl(payload.optString("url", "")) ?: return null
+        val rawUrl = payload.optString("url", "").trim()
+        val normalizedUrl = when {
+            rawUrl.isEmpty() || rawUrl == "err" -> null
+            serviceLine.isWebLine && !rawUrl.lowercase(Locale.ROOT).startsWith("http") ->
+                serviceLine.webBaseUrl?.toHttpUrl()?.resolve(rawUrl)?.toString()?.let(::normalizeMediaUrl)
+            else -> normalizeMediaUrl(rawUrl)
+        } ?: return null
         val actualBitrate = payload.optInt("br", requestedBitrate).takeIf { it > 0 } ?: requestedBitrate
         val sizeBytes = payload.optLong("size", 0L).coerceAtLeast(0L)
         return GdMusicResolvedUrl(

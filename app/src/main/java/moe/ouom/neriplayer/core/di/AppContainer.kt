@@ -421,7 +421,12 @@ object AppContainer {
     }
 
     val biliClient by lazy { BiliClient(biliCookieRepo, client = sharedOkHttpClient) }
-    val gdMusicClient by lazy { GdMusicClient(okHttpClient = sharedOkHttpClient) }
+    val gdMusicClient by lazy {
+        GdMusicClient(
+            okHttpClient = sharedOkHttpClient,
+            serviceLineProvider = { settingsRepo.gdMusicServiceLineFlow.first() }
+        )
+    }
 
     /** 歌曲百科仓库；数据源为网易云，其它来源返回 NotSupported。 */
     val songEncyclopediaRepository: SongEncyclopediaRepository by lazy {

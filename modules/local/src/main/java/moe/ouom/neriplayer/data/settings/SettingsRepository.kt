@@ -29,6 +29,8 @@ import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePrefere
 import moe.ouom.neriplayer.data.model.netease.playback.NeteaseDownloadSourcePreference
 import moe.ouom.neriplayer.data.model.netease.playback.NeteaseDownloadSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.netease.playback.NeteasePlaybackSourcePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLinePreferencePolicy
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackSourcePreference
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
@@ -225,6 +227,10 @@ class SettingsRepository(private val context: Context) {
     val neteasePlaybackSourceFlow: Flow<NeteaseAudioSourcePreference> =
         settingFlow(AutoSettingsSchema.playback.neteasePlaybackSource)
             .map(NeteasePlaybackSourcePreferencePolicy::fromStorage)
+
+    val gdMusicServiceLineFlow: Flow<GdMusicServiceLine> =
+        settingFlow(AutoSettingsSchema.playback.gdMusicServiceLine)
+            .map(GdMusicServiceLinePreferencePolicy::fromStorage)
 
     val neteaseDownloadSourceFlow: Flow<NeteaseDownloadSourcePreference> =
         settingFlow(AutoSettingsSchema.download.downloadNeteaseSource)
@@ -828,6 +834,16 @@ class SettingsRepository(private val context: Context) {
         )
         updatePlaybackPreferenceSnapshot(context) {
             it.copy(neteasePlaybackSource = source.storageValue)
+        }
+    }
+
+    suspend fun setGdMusicServiceLine(serviceLine: GdMusicServiceLine) {
+        setSetting(
+            setting = AutoSettingsSchema.playback.gdMusicServiceLine,
+            value = serviceLine.storageValue
+        )
+        updatePlaybackPreferenceSnapshot(context) {
+            it.copy(gdMusicServiceLine = serviceLine.storageValue)
         }
     }
 

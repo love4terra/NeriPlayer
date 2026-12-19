@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePreference
 import moe.ouom.neriplayer.data.model.netease.playback.NeteaseDownloadSourcePreference
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
@@ -55,6 +56,46 @@ internal fun NeteasePlaybackSourceSetting(
         currentValue = source,
         options = options,
         onSelect = { selected -> scope.launch { repository.setNeteasePlaybackSource(selected) } },
+        highlightTargetId = highlightTargetId,
+        highlightPulse = highlightPulse,
+        onHighlightFinished = onHighlightFinished
+    )
+}
+
+@Composable
+internal fun GdMusicServiceLineSetting(
+    repository: SettingsRepository,
+    highlightTargetId: String? = null,
+    highlightPulse: Int = 0,
+    onHighlightFinished: (() -> Unit)? = null
+) {
+    val scope = rememberCoroutineScope()
+    val serviceLine by repository.gdMusicServiceLineFlow.collectAsState(
+        initial = GdMusicServiceLine.DEVELOPER_API
+    )
+    val options = listOf(
+        NeteaseSourceChoiceOption(
+            value = GdMusicServiceLine.DEVELOPER_API,
+            title = stringResource(CoreCommonR.string.settings_gd_music_service_line_api),
+            subtitle = stringResource(CoreCommonR.string.settings_gd_music_service_line_api_desc)
+        ),
+        NeteaseSourceChoiceOption(
+            value = GdMusicServiceLine.DOMESTIC_WEB,
+            title = stringResource(CoreCommonR.string.settings_gd_music_service_line_domestic),
+            subtitle = stringResource(CoreCommonR.string.settings_gd_music_service_line_domestic_desc)
+        ),
+        NeteaseSourceChoiceOption(
+            value = GdMusicServiceLine.INTERNATIONAL_WEB,
+            title = stringResource(CoreCommonR.string.settings_gd_music_service_line_international),
+            subtitle = stringResource(CoreCommonR.string.settings_gd_music_service_line_international_desc)
+        )
+    )
+    NeteaseSourceChoiceSettingItem(
+        setting = AutoSettingsSchema.playback.gdMusicServiceLine,
+        dialogTitle = stringResource(CoreCommonR.string.settings_gd_music_service_line),
+        currentValue = serviceLine,
+        options = options,
+        onSelect = { selected -> scope.launch { repository.setGdMusicServiceLine(selected) } },
         highlightTargetId = highlightTargetId,
         highlightPulse = highlightPulse,
         onHighlightFinished = onHighlightFinished

@@ -148,6 +148,9 @@ class SettingsPageTest {
         val neteasePlaybackSource = AutoSettingsMetadata.settings.first {
             it.keyName == "netease_playback_source"
         }
+        val gdMusicServiceLine = AutoSettingsMetadata.settings.first {
+            it.keyName == "gd_music_service_line"
+        }
         val neteaseScrobble = AutoSettingsMetadata.settings.first {
             it.keyName == "netease_scrobble_enabled"
         }
@@ -168,6 +171,7 @@ class SettingsPageTest {
         }
 
         assertEquals(SettingsPage.PlaybackSource, neteasePlaybackSource.settingsPage())
+        assertEquals(SettingsPage.PlaybackSource, gdMusicServiceLine.settingsPage())
         assertEquals(SettingsPage.PlaybackSource, neteaseScrobble.settingsPage())
         assertEquals(SettingsPage.PlaybackSource, neteaseLocalScrobble.settingsPage())
         assertEquals(SettingsPage.PlaybackSource, biliScrobble.settingsPage())

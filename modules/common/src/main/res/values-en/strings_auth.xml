@@ -41,6 +41,14 @@
     <string name="settings_netease_auto_source_switch_desc">Off by default. When enabled, search Bilibili automatically when a NetEase song is unavailable or only returns a preview clip.</string>
     <string name="settings_netease_local_source_fallback">Local Audio Fallback</string>
     <string name="settings_netease_local_source_fallback_desc">Off by default. When enabled, prefer a local audio file matched to the same song when a NetEase song is unavailable or only returns a preview clip.</string>
+    <string name="settings_gd_music_service_line">GD Music Service Line</string>
+    <string name="settings_gd_music_service_line_desc">Choose the GD Music audio resolution route; web lines adapt to the site checksum script automatically</string>
+    <string name="settings_gd_music_service_line_api">Developer API (Default)</string>
+    <string name="settings_gd_music_service_line_api_desc">Use the official developer API at music-api.gdstudio.xyz, keeping the existing behavior</string>
+    <string name="settings_gd_music_service_line_domestic">Domestic Web (Experimental)</string>
+    <string name="settings_gd_music_service_line_domestic_desc">Use the music.gdstudio.org web interface with generated request signatures</string>
+    <string name="settings_gd_music_service_line_international">International Web (Experimental)</string>
+    <string name="settings_gd_music_service_line_international_desc">Use the music.gdstudio.xyz web interface with generated request signatures</string>
     <string name="settings_netease_playback_source">NetEase Playback Source</string>
     <string name="settings_netease_playback_source_desc">Manually choose how NetEase audio streams are resolved; takes effect immediately</string>
     <string name="settings_netease_playback_source_gd_first">GD Music First (Recommended)</string>

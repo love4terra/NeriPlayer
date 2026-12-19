@@ -429,8 +429,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(45, settings.size)
-        assertEquals(45, settings.map { it.keyName }.toSet().size)
+        assertEquals(46, settings.size)
+        assertEquals(46, settings.map { it.keyName }.toSet().size)
         assertEquals("playback_fade_in", settings.first().keyName)
         assertEquals(
             AutoSettingsSections.playback,
@@ -443,6 +443,10 @@ class AutoSettingsGeneratedTest {
         assertEquals(
             AutoSettingsSchema.playback.neteasePlaybackSource.key,
             AutoSettingsMetadata.requireSetting(SettingsKeys.NETEASE_PLAYBACK_SOURCE).keyName
+        )
+        assertEquals(
+            AutoSettingsSchema.playback.gdMusicServiceLine.key,
+            AutoSettingsMetadata.requireSetting(SettingsKeys.GD_MUSIC_SERVICE_LINE).keyName
         )
         assertEquals(
             "netease_scrobble_enabled",
