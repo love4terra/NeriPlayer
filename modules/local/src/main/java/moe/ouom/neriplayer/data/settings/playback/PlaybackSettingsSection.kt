@@ -422,7 +422,7 @@ abstract class PlaybackSettingsSection protected constructor() {
         defaultValue = DEFAULT_GD_MUSIC_SERVICE_LINE,
         titleRes = CoreCommonR.string.settings_gd_music_service_line,
         descriptionRes = CoreCommonR.string.settings_gd_music_service_line_desc,
-        icon = AutoSettingIcon.CloudSync
+        icon = AutoSettingIcon.Cloud
     )
 
     @AutoSetting(

@@ -271,7 +271,7 @@ private fun SharedPreferences.Editor.putPlaybackSnapshotQualityAndSourceFields(
 
 private fun SharedPreferences.Editor.putPlaybackSnapshotAudioAndOutputFields(
     normalizedSnapshot: PlaybackPreferenceSnapshot,
-    encodedBandLevels: String
+    encodedBandLevels: String?
 ): SharedPreferences.Editor =
     putBoolean(PLAYBACK_FADE_IN_KEY, normalizedSnapshot.playbackFadeIn)
         .putBoolean(PLAYBACK_CROSSFADE_NEXT_KEY, normalizedSnapshot.playbackCrossfadeNext)
@@ -312,7 +312,6 @@ private fun SharedPreferences.Editor.putPlaybackSnapshotLyricFields(
         .putBoolean(PLAYBACK_PREFER_WORD_TIMED_LYRICS_KEY, normalizedSnapshot.preferWordTimedLyrics)
         .putString(PLAYBACK_DEFAULT_LYRIC_SOURCE_KEY, normalizedSnapshot.defaultLyricSource)
         .putLong(PLAYBACK_MAX_CACHE_SIZE_BYTES_KEY, normalizedSnapshot.maxCacheSizeBytes)
-}
 
 fun Preferences.toPlaybackPreferenceSnapshot(): PlaybackPreferenceSnapshot {
     val legacyMobileDataQuality = this[SettingsKeys.MOBILE_DATA_DOWNGRADE_QUALITY]
