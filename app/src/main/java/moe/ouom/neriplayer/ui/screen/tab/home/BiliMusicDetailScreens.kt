@@ -215,12 +215,14 @@ internal fun BiliMusicRankDetailScreen(
                     }
                 }
             }
-            Text(
-                text = stringResource(CoreCommonR.string.home_bili_music_source_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-            )
+            if (state.type != BiliMusicRankType.ORIGINAL) {
+                Text(
+                    text = stringResource(CoreCommonR.string.home_bili_music_source_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                )
+            }
 
             PullToRefreshBox(
                 isRefreshing = state.loading,
@@ -440,7 +442,7 @@ internal fun BiliMusicHotDetailScreen(
     }
 }
 
-/** 详情页顶部的榜单类型切换（热门榜 / 原创榜），切换后由 ViewModel 重新加载对应期数 */
+/** 详情页顶部的榜单类型切换（热门榜 / 综合热门），切换后由 ViewModel 重新加载对应榜单 */
 @Composable
 private fun BiliMusicRankTypeRow(
     selected: BiliMusicRankType,

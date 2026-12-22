@@ -1,11 +1,15 @@
 package moe.ouom.neriplayer.ui.screen.tab.home
 
 import android.app.Application
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
@@ -42,15 +46,19 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeNeteasePlaylistSectionState
+import moe.ouom.neriplayer.ui.viewmodel.tab.HomeNeteaseSongSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeUiState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePlaylistSource
+import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -162,8 +170,9 @@ class HomeScreenGridLayoutTest {
 
     @Test
     fun cleanHomeGridReachesTheScreenBottomUnderTheGestureBar() {
-        val playlists = gridPlaylists(count = 12)
-        val factory = homeViewModelFactory(playlists)
+        val sections = trendingSections()
+        val lastSongName = sections.last().section.items.last().name
+        val factory = homeViewModelFactory(trendingSongSections = sections)
         lateinit var gridState: LazyGridState
         var density = 0f
 
@@ -180,9 +189,10 @@ class HomeScreenGridLayoutTest {
                         Box(Modifier.fillMaxSize().testTag(HostTag)) {
                             HomeScreen(
                                 showContinueCard = false,
-                                showTrendingCard = false,
+                                showTrendingCard = true,
                                 showRadarCard = false,
-                                showRecommendedCard = true,
+                                showRecommendedCard = false,
+                                showBilibiliCard = false,
                                 offlineMode = false,
                                 gridState = gridState,
                                 radarPlaylistListState = rememberLazyListState(),
@@ -206,9 +216,9 @@ class HomeScreenGridLayoutTest {
         composeRule.runOnIdle { gridState.dispatchRawDelta(100_000f) }
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertFalse("夹具必须能滚到底", gridState.canScrollForward) }
-        val lastCard = cardBounds(playlists.last().name)
+        val lastCard = composeRule.onNodeWithText(lastSongName).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "滚到底时最后一张卡片仍要停在底栏预留区上方",
+            "滚到底时最后一条内容仍要停在底栏预留区上方",
             lastCard.bottom <= host.bottom - BottomChromeReserve.value * density + 0.5f
         )
     }
@@ -223,19 +233,39 @@ class HomeScreenGridLayoutTest {
         )
     }
 
-    private fun homeViewModelFactory(playlists: List<PlaylistSummary>): ViewModelProvider.Factory {
+    private fun trendingSections(): List<HomeNeteaseSongSectionState> {
+        var nextId = 1L
+        return listOf(
+            NeteaseHomeSongSource.TOP_SOARING,
+            NeteaseHomeSongSource.PERSONALIZED_NEW_SONGS,
+            NeteaseHomeSongSource.TOP_HOT,
+            NeteaseHomeSongSource.TOP_NEW
+        ).map { source ->
+            val items = List(3) {
+                val id = nextId++
+                SongItem(id, "Trending song $id", "Artist $id", "Album", id, 180_000L, null)
+            }
+            HomeNeteaseSongSectionState(source = source, section = HomeSectionState(items = items))
+        }
+    }
+
+    private fun homeViewModelFactory(
+        playlists: List<PlaylistSummary> = emptyList(),
+        trendingSongSections: List<HomeNeteaseSongSectionState> = emptyList()
+    ): ViewModelProvider.Factory {
         val state = MutableStateFlow(
             HomeUiState(
                 homeSourceReady = true,
-                playlistSections = listOf(
+                playlistSections = if (playlists.isEmpty()) emptyList() else listOf(
                     HomeNeteasePlaylistSectionState(
                         source = NeteaseHomePlaylistSource.PERSONALIZED,
                         section = HomeSectionState(items = playlists)
                     )
-                )
+                ),
+                trendingSongSections = trendingSongSections
             )
         )
-        // 只替换会启动网络加载的数据源，页面和普通歌单卡片保持真实渲染
+        // 只替换会启动网络加载的数据源，页面和内容保持真实渲染
         val viewModel = mock(HomeViewModel::class.java)
         `when`(viewModel.uiState).thenReturn(state)
         return object : ViewModelProvider.Factory {
@@ -259,34 +289,45 @@ class HomeScreenGridLayoutTest {
 
     private fun assertTwoColumnHome(widthDp: Float, density: Float) {
         val playlists = gridPlaylists(count = 6)
-        val factory = homeViewModelFactory(playlists)
+        val sectionState = HomeNeteasePlaylistSectionState(
+            source = NeteaseHomePlaylistSource.PERSONALIZED,
+            section = HomeSectionState(items = playlists)
+        )
         val selectedPlaylists = mutableListOf<PlaylistSummary>()
         var actualDensity = 0f
         var actualWindowWidthDp = 0f
 
         composeRule.setContent {
             if (contentVisible) {
-                val owner = requireNotNull(LocalViewModelStoreOwner.current)
-                remember(owner) { ViewModelProvider(owner, factory)[HomeViewModel::class.java] }
                 val localDensity = LocalDensity.current
                 val windowSize = LocalWindowInfo.current.containerSize
                 SideEffect {
                     actualDensity = localDensity.density
                     actualWindowWidthDp = windowSize.width / localDensity.density
                 }
+                val spec = homeGridSpec(tabletLayout = false, clean = true)
                 HomeTheme(UiStyle.Clean) {
                     Surface(Modifier.fillMaxSize()) {
-                        HomeScreen(
-                            showContinueCard = false,
-                            showTrendingCard = false,
-                            showRadarCard = false,
-                            showRecommendedCard = true,
-                            offlineMode = false,
-                            gridState = rememberLazyGridState(),
-                            radarPlaylistListState = rememberLazyListState(),
-                            topAppBarState = rememberTopAppBarState(),
-                            onItemClick = selectedPlaylists::add
-                        )
+                        LazyVerticalGrid(
+                            columns = spec.columns,
+                            contentPadding = PaddingValues(spec.contentPadding),
+                            verticalArrangement = Arrangement.spacedBy(spec.spacing),
+                            horizontalArrangement = Arrangement.spacedBy(spec.spacing),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = spec.pageHorizontalPadding)
+                        ) {
+                            addNeteasePlaylistSection(
+                                sectionKey = "test-playlists",
+                                registerKey = { it },
+                                sectionState = sectionState,
+                                loadingText = "Loading",
+                                favoriteKeys = emptySet(),
+                                onItemClick = selectedPlaylists::add,
+                                onShowSnackbar = {},
+                                offlineMode = false
+                            )
+                        }
                     }
                 }
             }

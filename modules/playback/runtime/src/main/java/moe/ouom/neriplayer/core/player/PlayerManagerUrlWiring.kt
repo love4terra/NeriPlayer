@@ -64,8 +64,14 @@ internal object PlayerManagerUrlWiring {
         listenTogetherStreams: ListenTogetherStreams
     ): PlatformPlaybackUrls = PlatformPlaybackUrls(
         netease = NeteasePlaybackUrls(
-            engine, { PlayerManager.neteaseClient }, trafficAwarePlaybackQuality,
-            neteaseFallbackResolver, listenTogetherStreams, PlayerManagerPlaybackUrlEventsPort
+            engine,
+            { PlayerManager.neteaseClient },
+            trafficAwarePlaybackQuality,
+            neteaseFallbackResolver,
+            listenTogetherStreams,
+            PlayerManagerPlaybackUrlEventsPort,
+            { PlayerManager.playerPreferences },
+            { PlayerDependencies.repositories.gdMusicClient }
         ),
         bili = BiliPlaybackUrls(
             engine, runtimeSession, { PlayerManager.biliClient }, { PlayerManager.biliRepo },

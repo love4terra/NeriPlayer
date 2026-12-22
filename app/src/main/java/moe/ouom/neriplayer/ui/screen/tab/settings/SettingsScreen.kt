@@ -92,6 +92,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.traffic.SettingsTraf
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeSeedListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.usb.UsbExclusiveSettingsSection
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.NeteasePlaybackSourceSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.YouTubePlaybackSourceSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.HeartbeatDislikeOverlays
 import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.heartbeatDetailPageItems
@@ -949,6 +950,7 @@ internal fun SettingsScreen(
                                     highlightPulse = settingsHighlightPulse,
                                     onHighlightFinished = onSettingsHighlightFinished
                                 )
+                                NeteasePlaybackSourceSettings(repository, settingsHighlightTargetId, settingsHighlightPulse, onSettingsHighlightFinished)
                                 AutoSettingsListItem(
                                     setting = AutoSettingsMetadata.requireSetting(
                                         AutoSettingsKeys.NETEASE_LOCAL_SOURCE_FALLBACK

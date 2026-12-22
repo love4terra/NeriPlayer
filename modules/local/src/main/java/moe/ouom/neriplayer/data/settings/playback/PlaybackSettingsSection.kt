@@ -1,5 +1,11 @@
 package moe.ouom.neriplayer.data.settings.playback
 
+import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_GD_MUSIC_SERVICE_LINE
+import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_NETEASE_DOWNLOAD_SOURCE
+import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_NETEASE_PLAYBACK_SOURCE
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLinePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.NeteaseDownloadSourcePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.NeteasePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.platform.youtube.settings.DEFAULT_YOUTUBE_PLAYBACK_SOURCE
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_BACKGROUND_BUFFER_MS
@@ -369,6 +375,54 @@ abstract class PlaybackSettingsSection protected constructor() {
     val rememberLongFormPlaybackProgress = autoSetting(
         titleRes = CoreCommonR.string.settings_remember_long_form_playback_progress,
         descriptionRes = CoreCommonR.string.settings_remember_long_form_playback_progress_desc
+    )
+
+    @AutoSetting(
+        key = "netease_playback_source",
+        type = SettingValueType.String,
+        defaultString = DEFAULT_NETEASE_PLAYBACK_SOURCE,
+        order = 132,
+        ui = SettingUiType.Custom,
+        normalizer = NeteasePlaybackSourcePreferencePolicy::class
+    )
+    val neteasePlaybackSource = autoStringSetting(
+        key = "netease_playback_source",
+        defaultValue = DEFAULT_NETEASE_PLAYBACK_SOURCE,
+        titleRes = CoreCommonR.string.settings_netease_playback_source,
+        descriptionRes = CoreCommonR.string.settings_netease_playback_source_desc,
+        iconRes = CoreCommonR.drawable.ic_netease_cloud_music
+    )
+
+    @AutoSetting(
+        key = "netease_download_source",
+        type = SettingValueType.String,
+        defaultString = DEFAULT_NETEASE_DOWNLOAD_SOURCE,
+        order = 133,
+        ui = SettingUiType.Custom,
+        normalizer = NeteaseDownloadSourcePreferencePolicy::class
+    )
+    val neteaseDownloadSource = autoStringSetting(
+        key = "netease_download_source",
+        defaultValue = DEFAULT_NETEASE_DOWNLOAD_SOURCE,
+        titleRes = CoreCommonR.string.settings_netease_download_source,
+        descriptionRes = CoreCommonR.string.settings_netease_download_source_desc,
+        iconRes = CoreCommonR.drawable.ic_netease_cloud_music
+    )
+
+    @AutoSetting(
+        key = "gd_music_service_line",
+        type = SettingValueType.String,
+        defaultString = DEFAULT_GD_MUSIC_SERVICE_LINE,
+        order = 134,
+        ui = SettingUiType.Custom,
+        normalizer = GdMusicServiceLinePreferencePolicy::class
+    )
+    val gdMusicServiceLine = autoStringSetting(
+        key = "gd_music_service_line",
+        defaultValue = DEFAULT_GD_MUSIC_SERVICE_LINE,
+        titleRes = CoreCommonR.string.settings_gd_music_service_line,
+        descriptionRes = CoreCommonR.string.settings_gd_music_service_line_desc,
+        icon = AutoSettingIcon.CloudSync
     )
 
     @AutoSetting(

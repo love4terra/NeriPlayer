@@ -27,13 +27,13 @@ internal val internationalHomeFeedKindTargets = internationalHomeFeedKindTitles.
 internal fun isSettingsHomeStartAvailable(
     showTrending: Boolean,
     showRadar: Boolean,
-    showRecommended: Boolean,
+    @Suppress("UNUSED_PARAMETER") showRecommended: Boolean,
     showContinue: Boolean,
     hasRecentUsage: Boolean,
     showBilibili: Boolean = false,
     internationalLayout: InternationalHomeLayout? = null
 ): Boolean = internationalLayout?.isHomeAvailable(hasRecentUsage)
-    ?: (showTrending || showRadar || showRecommended || showBilibili || (showContinue && hasRecentUsage))
+    ?: (showTrending || showRadar || showBilibili || (showContinue && hasRecentUsage))
 
 internal fun effectiveSettingsStartDestination(
     configured: String,

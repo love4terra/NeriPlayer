@@ -18,7 +18,8 @@ class SettingsHomeStartPresentationTest {
     fun `home is available for any visible content card with usable data`() {
         assertTrue(isSettingsHomeStartAvailable(true, false, false, false, false))
         assertTrue(isSettingsHomeStartAvailable(false, true, false, false, false))
-        assertTrue(isSettingsHomeStartAvailable(false, false, true, false, false))
+        // Recommended playlists moved to Explore tab, so showRecommended alone no longer enables Home
+        assertFalse(isSettingsHomeStartAvailable(false, false, true, false, false))
         assertTrue(isSettingsHomeStartAvailable(false, false, false, true, true))
         assertFalse(isSettingsHomeStartAvailable(false, false, false, true, false))
         assertFalse(isSettingsHomeStartAvailable(false, false, false, false, true))

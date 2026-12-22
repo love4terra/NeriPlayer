@@ -81,6 +81,103 @@ private const val HOME_SECTION_LOAD_PARALLELISM_PER_GROUP = 2
 
 internal fun shouldFallbackRecommend(code: Int): Boolean = code == 301 || code == 50000005
 
+internal fun shouldRequestDailyRecommendAfresh(
+    source: NeteaseHomeSongSource,
+    afreshDailyRecommend: Boolean
+): Boolean = source == NeteaseHomeSongSource.DAILY_RECOMMEND && afreshDailyRecommend
+
+private inline fun <T, K, S> markSingleSectionLoading(
+    sections: List<S>,
+    targetKey: K,
+    keySelector: (S) -> K,
+    sectionSelector: (S) -> HomeSectionState<T>,
+    copySection: (S, HomeSectionState<T>) -> S,
+    createSection: (K, HomeSectionState<T>) -> S
+): List<S> {
+    var updated = false
+    val mapped = sections.map { entry ->
+        if (keySelector(entry) == targetKey) {
+            updated = true
+            copySection(entry, sectionSelector(entry).copy(loading = true, error = null))
+        } else {
+            entry
+        }
+    }
+    return if (updated) mapped else mapped + createSection(targetKey, HomeSectionState(loading = true))
+}
+
+private inline fun <T, K, S> mergeSingleSectionUpdate(
+    sections: List<S>,
+    fetched: S,
+    keySelector: (S) -> K,
+    sectionSelector: (S) -> HomeSectionState<T>,
+    copySection: (S, HomeSectionState<T>) -> S
+): List<S> {
+    var found = false
+    val fetchedSection = sectionSelector(fetched)
+    val mapped = sections.map { entry ->
+        if (keySelector(entry) != keySelector(fetched)) {
+            entry
+        } else {
+            found = true
+            val existing = sectionSelector(entry)
+            val resolved = if (fetchedSection.items.isNotEmpty() || existing.items.isEmpty()) {
+                fetchedSection
+            } else {
+                existing.copy(loading = false, error = fetchedSection.error)
+            }
+            copySection(entry, resolved)
+        }
+    }
+    return if (found) mapped else mapped + fetched
+}
+
+internal fun markSongSectionLoading(
+    sections: List<HomeNeteaseSongSectionState>,
+    source: NeteaseHomeSongSource
+): List<HomeNeteaseSongSectionState> = markSingleSectionLoading(
+    sections = sections,
+    targetKey = source,
+    keySelector = HomeNeteaseSongSectionState::source,
+    sectionSelector = HomeNeteaseSongSectionState::section,
+    copySection = { entry, section -> entry.copy(section = section) },
+    createSection = { key, section -> HomeNeteaseSongSectionState(source = key, section = section) }
+)
+
+internal fun mergeSingleSongSectionResult(
+    sections: List<HomeNeteaseSongSectionState>,
+    fetched: HomeNeteaseSongSectionState
+): List<HomeNeteaseSongSectionState> = mergeSingleSectionUpdate(
+    sections = sections,
+    fetched = fetched,
+    keySelector = HomeNeteaseSongSectionState::source,
+    sectionSelector = HomeNeteaseSongSectionState::section,
+    copySection = { entry, section -> entry.copy(section = section) }
+)
+
+internal fun markPlaylistSectionLoading(
+    sections: List<HomeNeteasePlaylistSectionState>,
+    source: NeteaseHomePlaylistSource
+): List<HomeNeteasePlaylistSectionState> = markSingleSectionLoading(
+    sections = sections,
+    targetKey = source,
+    keySelector = HomeNeteasePlaylistSectionState::source,
+    sectionSelector = HomeNeteasePlaylistSectionState::section,
+    copySection = { entry, section -> entry.copy(section = section) },
+    createSection = { key, section -> HomeNeteasePlaylistSectionState(source = key, section = section) }
+)
+
+internal fun mergeSinglePlaylistSectionResult(
+    sections: List<HomeNeteasePlaylistSectionState>,
+    fetched: HomeNeteasePlaylistSectionState
+): List<HomeNeteasePlaylistSectionState> = mergeSingleSectionUpdate(
+    sections = sections,
+    fetched = fetched,
+    keySelector = HomeNeteasePlaylistSectionState::source,
+    sectionSelector = HomeNeteasePlaylistSectionState::section,
+    copySection = { entry, section -> entry.copy(section = section) }
+)
+
 internal fun homeSongFetchAttemptCount(source: NeteaseHomeSongSource): Int {
     return if (source == NeteaseHomeSongSource.PRIVATE_FM) {
         1
@@ -279,6 +376,8 @@ class HomeViewModel @JvmOverloads constructor(
     private var playlistJob: Job? = null
     private var hotSongsJob: Job? = null
     private var radarSongsJob: Job? = null
+    private val singleSongSectionJobs = LinkedHashMap<NeteaseHomeSongSource, Job>()
+    private val singlePlaylistSectionJobs = LinkedHashMap<NeteaseHomePlaylistSource, Job>()
     private val homeSectionLoadCoordinator = HomeSectionLoadCoordinator()
     private var radarPlaylistsJob: Job? = null
     private var ytMusicHomeJob: Job? = null
@@ -307,7 +406,7 @@ class HomeViewModel @JvmOverloads constructor(
 
     private fun createHomeUiState(hasLogin: Boolean, loading: Boolean): HomeUiState {
         return HomeUiState(
-            playlistSections = createPlaylistSections(hasLogin, loading),
+            playlistSections = emptyList(),
             trendingSongSections = createSongSections(
                 sources = NeteaseHomeTrendingSongSources,
                 hasLogin = hasLogin,
@@ -604,6 +703,14 @@ class HomeViewModel @JvmOverloads constructor(
         hotSongsJob?.cancel()
         radarSongsJob?.cancel()
         radarPlaylistsJob?.cancel()
+        cancelSingleSectionJobs()
+    }
+
+    private fun cancelSingleSectionJobs() {
+        singleSongSectionJobs.values.forEach { it.cancel() }
+        singleSongSectionJobs.clear()
+        singlePlaylistSectionJobs.values.forEach { it.cancel() }
+        singlePlaylistSectionJobs.clear()
     }
 
     private fun cancelYouTubeHomeJobs() {
@@ -786,15 +893,20 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     fun refreshNeteaseHome() {
+        refreshNeteaseHome(afreshDailyRecommend = false)
+    }
+
+    fun refreshNeteaseHome(afreshDailyRecommend: Boolean) {
         if (!firstHomeSource.isCompleted || offlineMode || _uiState.value.internationalizationEnabled) return
         homeRecommendationsBootstrapped = true
-        refreshRecommend()
-        loadHomeRecommendations(force = true)
+        // 推荐歌单已迁移至「探索 - 网易云 - 歌单」，首页仅刷新歌曲板块、雷达歌单与 B 站模块
+        loadHomeRecommendations(force = true, afreshDailyRecommend = afreshDailyRecommend)
         refreshRadarPlaylists()
         loadBiliMusicHomeCoalesced()
     }
 
-    /** 拉首页推荐歌单 */
+    /** 拉首页推荐歌单（保留给需要显式刷新的场景，不在首页默认拉取） */
+    @Suppress("unused")
     private fun refreshRecommend() {
         if (offlineMode) return
 
@@ -808,6 +920,8 @@ class HomeViewModel @JvmOverloads constructor(
         }
         NPLogger.d(TAG, "refreshRecommend start: sources=$sources, hasLogin=$hasRecommendLogin")
         playlistJob?.cancel()
+        singlePlaylistSectionJobs.values.forEach { it.cancel() }
+        singlePlaylistSectionJobs.clear()
         _uiState.update { state ->
             state.copy(
                 playlistSections = buildPlaylistSectionsForRefresh(state.playlistSections),
@@ -832,7 +946,10 @@ class HomeViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun loadHomeRecommendations(force: Boolean = false) {
+    private fun loadHomeRecommendations(
+        force: Boolean = false,
+        afreshDailyRecommend: Boolean = false
+    ) {
         if (offlineMode) return
 
         val state = _uiState.value
@@ -844,7 +961,7 @@ class HomeViewModel @JvmOverloads constructor(
             if (alreadyLoaded || loading) return
         }
 
-        refreshRadarSongs()
+        refreshRadarSongs(afreshDailyRecommend = afreshDailyRecommend)
         refreshHotSongs()
     }
 
@@ -862,6 +979,9 @@ class HomeViewModel @JvmOverloads constructor(
         }
         NPLogger.d(TAG, "refreshHotSongs start: sources=$sources")
         hotSongsJob?.cancel()
+        NeteaseHomeTrendingSongSources.forEach { source ->
+            singleSongSectionJobs.remove(source)?.cancel()
+        }
         _uiState.update { state ->
             state.copy(
                 trendingSongSections = buildSongSectionsForRefresh(
@@ -890,7 +1010,7 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     /** 刷新首页雷达歌曲板块，保留各来源独立的加载和错误状态 */
-    private fun refreshRadarSongs() {
+    private fun refreshRadarSongs(afreshDailyRecommend: Boolean = false) {
         if (offlineMode) return
 
         val sources = availableNeteaseHomeSongSources(
@@ -903,6 +1023,9 @@ class HomeViewModel @JvmOverloads constructor(
         }
         NPLogger.d(TAG, "refreshRadarSongs start: sources=$sources")
         radarSongsJob?.cancel()
+        NeteaseHomeRadarSongSources.forEach { source ->
+            singleSongSectionJobs.remove(source)?.cancel()
+        }
         _uiState.update { state ->
             state.copy(
                 radarSongSections = buildSongSectionsForRefresh(
@@ -916,7 +1039,7 @@ class HomeViewModel @JvmOverloads constructor(
             homeSectionLoadCoordinator.load(
                 group = HomeSectionLoadGroup.RADAR_SONGS,
                 sources = sources,
-                fetch = { source -> fetchSongSection("refreshRadarSongs", source) }
+                fetch = { source -> fetchSongSection("refreshRadarSongs", source, afreshDailyRecommend) }
             ) { section ->
                 _uiState.update { state ->
                     state.copy(
@@ -930,7 +1053,44 @@ class HomeViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun refreshRadarPlaylists() {
+    /** 单独刷新某一个网易云首页歌曲板块 */
+    fun refreshSongSection(
+        source: NeteaseHomeSongSource,
+        afreshDailyRecommend: Boolean = source == NeteaseHomeSongSource.DAILY_RECOMMEND
+    ) {
+        if (offlineMode) return
+        if (source.requiresLogin && !hasRecommendLogin) return
+
+        val isRadarGroup = source in NeteaseHomeRadarSongSources
+        singleSongSectionJobs.remove(source)?.cancel()
+        _uiState.update { state ->
+            val currentList = if (isRadarGroup) state.radarSongSections else state.trendingSongSections
+            val updatedList = markSongSectionLoading(currentList, source)
+            if (isRadarGroup) {
+                state.copy(radarSongSections = updatedList)
+            } else {
+                state.copy(trendingSongSections = updatedList)
+            }
+        }
+        singleSongSectionJobs[source] = viewModelScope.launch {
+            val fetched = fetchSongSection(
+                name = "refreshSongSection",
+                source = source,
+                afreshDailyRecommend = afreshDailyRecommend
+            )
+            _uiState.update { state ->
+                val currentList = if (isRadarGroup) state.radarSongSections else state.trendingSongSections
+                val updatedList = mergeSingleSongSectionResult(currentList, fetched)
+                if (isRadarGroup) {
+                    state.copy(radarSongSections = updatedList)
+                } else {
+                    state.copy(trendingSongSections = updatedList)
+                }
+            }
+        }
+    }
+
+    fun refreshRadarPlaylists() {
         if (offlineMode) return
 
         NPLogger.d(TAG, "refreshRadarPlaylists start")
@@ -1072,14 +1232,15 @@ class HomeViewModel @JvmOverloads constructor(
 
     private suspend fun fetchSongSection(
         name: String,
-        source: NeteaseHomeSongSource
+        source: NeteaseHomeSongSource,
+        afreshDailyRecommend: Boolean = false
     ): HomeNeteaseSongSectionState {
         return when (
             val result = fetchWithRetry(
                 name = "$name/$source",
                 maxAttempts = homeSongFetchAttemptCount(source)
             ) {
-                fetchSongSource(source)
+                fetchSongSource(source, afreshDailyRecommend)
             }
         ) {
             is RetryLoadResult.Success -> {
@@ -1149,13 +1310,18 @@ class HomeViewModel @JvmOverloads constructor(
      */
     suspend fun fetchFullSongSection(
         source: NeteaseHomeSongSource
+    ): Result<List<SongItem>> = fetchFullSongSection(source = source, afreshDailyRecommend = false)
+
+    suspend fun fetchFullSongSection(
+        source: NeteaseHomeSongSource,
+        afreshDailyRecommend: Boolean
     ): Result<List<SongItem>> {
         return runCatching {
             if (source == NeteaseHomeSongSource.PRIVATE_FM) {
                 fetchPrivateFmSongs()
             } else {
                 val raw = withContext(Dispatchers.IO) {
-                    fetchFullSongSourceRaw(source)
+                    fetchFullSongSourceRaw(source, afreshDailyRecommend)
                 }
                 parseSongsOnWorker(raw, limit = HOME_FULL_SONG_LIMIT)
             }
@@ -1228,7 +1394,10 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     /** 二级页使用的完整歌曲来源请求参数，比首页那份截断列表取更多。 */
-    private fun fetchFullSongSourceRaw(source: NeteaseHomeSongSource): String {
+    private fun fetchFullSongSourceRaw(
+        source: NeteaseHomeSongSource,
+        afreshDailyRecommend: Boolean = false
+    ): String {
         return when (source) {
             NeteaseHomeSongSource.TOP_SOARING -> client.getPlaylistDetail(
                 playlistId = NETEASE_TOPLIST_SOARING_ID,
@@ -1241,7 +1410,7 @@ class HomeViewModel @JvmOverloads constructor(
                 s = 0
             )
             NeteaseHomeSongSource.DAILY_RECOMMEND -> client.getDailyRecommendedSongs(
-                afresh = true
+                afresh = shouldRequestDailyRecommendAfresh(source, afreshDailyRecommend)
             )
             NeteaseHomeSongSource.PRIVATE_FM -> client.getPersonalFmSongs()
             NeteaseHomeSongSource.PERSONALIZED_NEW_SONGS -> client.getPersonalizedNewSongs(
@@ -1261,18 +1430,24 @@ class HomeViewModel @JvmOverloads constructor(
         }
     }
 
-    private suspend fun fetchSongSource(source: NeteaseHomeSongSource): List<SongItem> {
+    private suspend fun fetchSongSource(
+        source: NeteaseHomeSongSource,
+        afreshDailyRecommend: Boolean = false
+    ): List<SongItem> {
         if (source == NeteaseHomeSongSource.PRIVATE_FM) {
             return fetchPrivateFmSongs()
         }
         val raw = withContext(Dispatchers.IO) {
-            fetchSongSourceRaw(source)
+            fetchSongSourceRaw(source, afreshDailyRecommend)
         }
         return parseSongsOnWorker(raw)
     }
 
     /** 将首页来源的请求参数集中在一起，避免登录态契约在调用点分散 */
-    private fun fetchSongSourceRaw(source: NeteaseHomeSongSource): String {
+    private fun fetchSongSourceRaw(
+        source: NeteaseHomeSongSource,
+        afreshDailyRecommend: Boolean = false
+    ): String {
         return when (source) {
             NeteaseHomeSongSource.TOP_SOARING -> client.getPlaylistDetail(
                 playlistId = NETEASE_TOPLIST_SOARING_ID,
@@ -1285,7 +1460,7 @@ class HomeViewModel @JvmOverloads constructor(
                 s = 0
             )
             NeteaseHomeSongSource.DAILY_RECOMMEND -> client.getDailyRecommendedSongs(
-                afresh = true
+                afresh = shouldRequestDailyRecommendAfresh(source, afreshDailyRecommend)
             )
             NeteaseHomeSongSource.PRIVATE_FM -> client.getPersonalFmSongs()
             NeteaseHomeSongSource.PERSONALIZED_NEW_SONGS -> client.getPersonalizedNewSongs(

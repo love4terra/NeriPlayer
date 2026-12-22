@@ -57,6 +57,7 @@ internal fun buildSettingsSearchEntries(
             it.ui != SettingUiType.None &&
                 it.titleRes != 0 &&
                 it.keyName !in unavailableKeys &&
+                it.keyName !in RemovedHomeSearchKeys &&
                 !(internationalEnabled && it.section == AutoSettingsSections.personalization && it.keyName.startsWith("home_"))
         }
         .mapNotNull { setting ->
@@ -122,7 +123,10 @@ internal fun AutoSettingInfo.settingsPage(): SettingsPage? {
     }
     if (
         keyName == "netease_auto_source_switch" ||
-        keyName == "netease_local_source_fallback"
+        keyName == "netease_local_source_fallback" ||
+        keyName == "netease_playback_source" ||
+        keyName == "netease_download_source" ||
+        keyName == "gd_music_service_line"
     ) {
         return SettingsPage.PlaybackSource
     }
@@ -377,11 +381,16 @@ private val PersonalizationStartTargets = setOf(
     "setting:auto_show_keyboard"
 )
 
+private val RemovedHomeSearchKeys = setOf(
+    "home_card_recommended",
+    "home_recommended_order",
+    "home_recommended_hidden"
+)
+
 private val PersonalizationHomeTargets = setOf(
     "setting:home_card_continue",
     "setting:home_card_trending",
     "setting:home_card_radar",
-    "setting:home_card_recommended",
     "setting:home_card_bilibili"
 ) + internationalHomeSectionTitles.keys.map { "manual:international_home_$it" } + internationalHomeFeedKindTargets.values
 

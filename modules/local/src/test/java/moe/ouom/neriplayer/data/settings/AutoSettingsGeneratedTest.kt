@@ -582,8 +582,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(57, settings.size)
-        assertEquals(57, settings.map { it.keyName }.toSet().size)
+        assertEquals(60, settings.size)
+        assertEquals(60, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
@@ -596,6 +596,18 @@ class AutoSettingsGeneratedTest {
         assertTrue(settings.any { it.keyName == "netease_play_history_sync_enabled" })
         assertTrue(settings.any { it.keyName == "bili_play_history_sync_enabled" })
         assertTrue(settings.any { it.keyName == "server_play_history_sync_enabled" })
+        assertEquals(
+            AutoSettingsSchema.playback.neteasePlaybackSource.key,
+            AutoSettingsMetadata.requireSetting(SettingsKeys.NETEASE_PLAYBACK_SOURCE).keyName
+        )
+        assertEquals(
+            AutoSettingsSchema.playback.neteaseDownloadSource.key,
+            AutoSettingsMetadata.requireSetting(SettingsKeys.NETEASE_DOWNLOAD_SOURCE).keyName
+        )
+        assertEquals(
+            AutoSettingsSchema.playback.gdMusicServiceLine.key,
+            AutoSettingsMetadata.requireSetting(SettingsKeys.GD_MUSIC_SERVICE_LINE).keyName
+        )
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)
         assertEquals(0, AutoSettingsSchema.playback.lanNudgeMs.defaultValue)
         assertEquals("favorite_target", settings.first().keyName)

@@ -2,6 +2,28 @@
 <resources>
     <!-- Explore & Tags -->
     <string name="explore_bili_desc">Search Bilibili for songs, videos, or creators</string>
+    <string name="explore_bili_personalized_hint">Home · Personalized Music Zone</string>
+    <string name="explore_bili_default_hint">Home · Default Music Zone</string>
+    <string name="explore_bili_dynamic_hint">Home · Followed Video Feed</string>
+    <string name="explore_bili_dynamic_login_required">Sign in to Bilibili to view followed creators\' video updates</string>
+    <string name="explore_bili_refresh">Refresh Bilibili explore feed</string>
+    <string name="explore_netease_refresh">Refresh current list</string>
+    <string name="explore_netease_daily_login_required">Sign in to NetEase Cloud Music to view daily recommended playlists</string>
+    <string name="explore_netease_toplist_empty">No charts available</string>
+    <string name="explore_netease_toplist_fallback_group">All Charts</string>
+    <string name="netease_section_playlists">Playlists</string>
+    <string name="netease_section_songs">Songs</string>
+    <string name="bili_section_dynamic">Dynamic</string>
+    <string name="bili_section_music">Music</string>
+    <string name="bili_tag_recommend">For You</string>
+    <string name="bili_tag_original">Original</string>
+    <string name="bili_tag_cover">Cover</string>
+    <string name="bili_tag_vocaloid">VOCALOID</string>
+    <string name="bili_tag_perform">Instrument</string>
+    <string name="bili_tag_live">Live</string>
+    <string name="bili_tag_mv">MV</string>
+    <string name="bili_tag_general">General</string>
+    <string name="bili_tag_commentary">Commentary</string>
     <string name="explore_offline_disabled">Explore requires a network connection and will be re-enabled automatically when the network is restored.</string>
     <string name="explore_tag_youtube_music">YouTube Music</string>
     <string name="tag_all">All</string>

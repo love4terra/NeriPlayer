@@ -777,6 +777,30 @@ class NeteaseClient internal constructor(
         return callWeApi("/playlist/list", params, usePersistedCookies = usePersistedCookies)
     }
 
+    /** 可取消版本：探索页歌单分类列表（支持分类与 offset 分页） */
+    suspend fun getTopPlaylistsCancellable(
+        cat: String = "全部",
+        order: String = "hot",
+        limit: Int = 30,
+        offset: Int = 0,
+        usePersistedCookies: Boolean = true
+    ): String {
+        val params = mapOf<String, Any>(
+            "cat" to cat,
+            "order" to order,
+            "limit" to limit.toString(),
+            "offset" to offset.toString(),
+            "total" to "true"
+        )
+        return requestCancellable(
+            url = "https://music.163.com/weapi/playlist/list",
+            params = params,
+            mode = CryptoMode.WEAPI,
+            method = "POST",
+            usePersistedCookies = usePersistedCookies
+        )
+    }
+
     /** 海外出口返回的加密结果会在这里解开，调用方拿到的始终是明文结构；网页搜索要求登录时改走 PC 端搜索 */
     @Throws(IOException::class)
     fun searchSongs(
@@ -1203,6 +1227,45 @@ class NeteaseClient internal constructor(
         )
         return callWeApi("/playlist/highquality/list", params, usePersistedCookies = true)
     }
+
+    /** 可取消版本：精品歌单分页（按 lasttime 向后翻页） */
+    suspend fun getHighQualityPlaylistsCancellable(
+        cat: String = "全部",
+        limit: Int = 50,
+        before: Long = 0L
+    ): String {
+        val params = mapOf<String, Any>(
+            "cat" to cat,
+            "limit" to limit,
+            "lasttime" to before,
+            "total" to true
+        )
+        return requestCancellable(
+            url = "https://music.163.com/weapi/playlist/highquality/list",
+            params = params,
+            mode = CryptoMode.WEAPI,
+            method = "POST",
+            usePersistedCookies = true
+        )
+    }
+
+    /** 获取网易云官方排行榜分组列表（官方榜 / 精选榜 / 曲风榜 / 全球榜 / 语种榜 / 特色榜） */
+    suspend fun getToplistDetailV2(): String = requestCancellable(
+        url = "https://interface.music.163.com/api/toplist/detail/v2",
+        params = emptyMap(),
+        mode = CryptoMode.API,
+        method = "GET",
+        usePersistedCookies = false
+    )
+
+    /** 兜底获取网易云平铺排行榜列表 */
+    suspend fun getToplistDetail(): String = requestCancellable(
+        url = "https://music.163.com/api/toplist/detail",
+        params = emptyMap(),
+        mode = CryptoMode.API,
+        method = "GET",
+        usePersistedCookies = false
+    )
 
     /**
      * 获取用户创建的歌单

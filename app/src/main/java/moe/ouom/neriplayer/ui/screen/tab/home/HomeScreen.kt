@@ -91,7 +91,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.di.downloadedLibrarySongsOrEmpty
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
@@ -351,7 +350,7 @@ fun HomeScreen(
     val majorOrder = ui.layout.majorOrder
     val hasVisibleSections = if (isInternational) internationalLayout.visibleSections.isNotEmpty() else
         showContinue || hasVisibleBiliMusicSections ||
-            (showOnlineFeeds && (showNeteaseTrending || showNeteaseRadar || showRecommendedCard))
+            (showOnlineFeeds && (showNeteaseTrending || showNeteaseRadar))
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -373,7 +372,7 @@ fun HomeScreen(
                         if (isInternational) {
                             vm.refreshYtMusicHome()
                         } else {
-                            vm.refreshNeteaseHome()
+                            vm.refreshNeteaseHome(afreshDailyRecommend = true)
                         }
                     }
                 ) {
@@ -466,6 +465,13 @@ fun HomeScreen(
                     onBiliMusicTypeSelected = vm::selectBiliMusicRankType,
                     onRetryBiliMusicRank = { vm.loadBiliMusicRank(force = true) },
                     onRetryBiliMusicHot = { vm.loadBiliMusicHot(force = true) },
+                    onRefreshRadarPlaylists = vm::refreshRadarPlaylists,
+                    onRefreshSongSection = { source ->
+                        vm.refreshSongSection(
+                            source = source,
+                            afreshDailyRecommend = source == NeteaseHomeSongSource.DAILY_RECOMMEND
+                        )
+                    },
                     onSongSectionMore = onNeteaseSongSectionMore,
                     onPlaylistSectionMore = onNeteasePlaylistSectionMore
                 )
@@ -496,7 +502,7 @@ fun HomeScreen(
                             HomeMajorSectionIds.BILIBILI -> addHomeBiliMusicBlock(majorEnv)
                             HomeMajorSectionIds.TRENDING -> addHomeTrendingBlock(majorEnv)
                             HomeMajorSectionIds.RADAR -> addHomeRadarBlock(majorEnv)
-                            HomeMajorSectionIds.RECOMMENDED -> addHomeRecommendedBlock(majorEnv)
+                            HomeMajorSectionIds.RECOMMENDED -> Unit
                         }
                     }
                 }
@@ -561,7 +567,8 @@ internal fun LazyGridScope.addNeteaseSongSection(
     onFavoriteToggle: (SongItem, Boolean) -> Unit,
     onShowSnackbar: (String) -> Unit,
     offlineMode: Boolean,
-    onHeaderClick: (() -> Unit)? = null
+    onHeaderClick: (() -> Unit)? = null,
+    onRefresh: (() -> Unit)? = null
 ) {
     item(
         key = registerKey("$sectionKey:header"),
@@ -571,7 +578,10 @@ internal fun LazyGridScope.addNeteaseSongSection(
         SectionHeader(
             icon = icon,
             title = stringResource(sectionState.source.titleRes),
-            onClick = onHeaderClick
+            onClick = onHeaderClick,
+            onRefresh = onRefresh,
+            refreshing = sectionState.section.loading,
+            refreshEnabled = !offlineMode
         )
     }
     sectionContent(

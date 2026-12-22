@@ -15,10 +15,10 @@ import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankSong
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankType
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 
-/** 榜单快照：期数与曲目必须来自同一期，避免切换榜单时串期 */
+/** 榜单快照：期数与曲目必须来自同一期，避免切换榜单时串期（综合热门无固定期数，period 为 null） */
 data class BiliMusicRankSnapshot(
     val type: BiliMusicRankType,
-    val period: BiliMusicRankPeriod,
+    val period: BiliMusicRankPeriod?,
     val songs: List<BiliMusicRankSong>,
     val fetchedAtMs: Long
 )
@@ -26,7 +26,7 @@ data class BiliMusicRankSnapshot(
 /**
  * 首页 B 站音乐模块的内存缓存（不落库、不新增表）。
  *
- * 缓存按榜单类型隔离：热门榜与原创榜各存一份，热门视频榜单独一份。
+ * 缓存按榜单类型隔离：热门榜与综合热门各存一份，热门视频榜单独一份。
  */
 object BiliMusicHomeRepository {
 
@@ -92,18 +92,29 @@ object BiliMusicHomeRepository {
         if (!force) {
             cachedRank(type)?.let { return it }
         }
-        val periods = client.getCopyrightMusicRankPeriods(type.listType)
-        val latest = periods.maxWithOrNull(
-            compareBy<BiliMusicRankPeriod> { it.publishTimeSec }.thenBy { it.id }
-        ) ?: throw IOException("Bilibili music rank has no period, listType=${type.listType}")
-        val songs = resolveOfficialMvIds(client.getCopyrightMusicRankSongs(latest.id))
-        val snapshot = BiliMusicRankSnapshot(
-            type = type,
-            period = latest,
-            songs = songs,
-            fetchedAtMs = System.currentTimeMillis()
-        )
-        if (songs.isNotEmpty()) {
+        val snapshot = if (type == BiliMusicRankType.ORIGINAL) {
+            // 原创榜停更，槽位替换为全站综合热门
+            val songs = client.getPopularVideos()
+            BiliMusicRankSnapshot(
+                type = type,
+                period = null,
+                songs = songs,
+                fetchedAtMs = System.currentTimeMillis()
+            )
+        } else {
+            val periods = client.getCopyrightMusicRankPeriods(type.listType)
+            val latest = periods.maxWithOrNull(
+                compareBy<BiliMusicRankPeriod> { it.publishTimeSec }.thenBy { it.id }
+            ) ?: throw IOException("Bilibili music rank has no period, listType=${type.listType}")
+            val songs = resolveOfficialMvIds(client.getCopyrightMusicRankSongs(latest.id))
+            BiliMusicRankSnapshot(
+                type = type,
+                period = latest,
+                songs = songs,
+                fetchedAtMs = System.currentTimeMillis()
+            )
+        }
+        if (snapshot.songs.isNotEmpty()) {
             rankCache[type] = snapshot
         }
         return snapshot

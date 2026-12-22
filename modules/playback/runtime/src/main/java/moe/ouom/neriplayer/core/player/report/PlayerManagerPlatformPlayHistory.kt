@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.history.resolveBiliPlayHistoryTarget
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.scrobble.NeteaseLocalSongMatcher
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
 internal class PlatformPlayHistoryObserver(
@@ -76,6 +77,23 @@ internal class AppPlatformPlayHistoryPort(
     private val deviceName: () -> String,
     private val subsonicRepository: () -> SubsonicRepository?
 ) : PlatformPlayHistoryPort {
+    private val matcherLock = Any()
+    private var cachedMatcherClient: NeteaseClient? = null
+    private var cachedMatcher: NeteaseLocalSongMatcher? = null
+
+    private fun localSongMatcher(client: NeteaseClient): NeteaseLocalSongMatcher =
+        synchronized(matcherLock) {
+            val current = cachedMatcher
+            if (cachedMatcherClient === client && current != null) {
+                current
+            } else {
+                NeteaseLocalSongMatcher(client).also {
+                    cachedMatcherClient = client
+                    cachedMatcher = it
+                }
+            }
+        }
+
     override fun neteaseSignedIn(): Boolean = neteaseClient().hasLogin()
 
     override suspend fun biliSignedIn(): Boolean = biliClient().hasPlayHistoryLogin()
@@ -83,6 +101,9 @@ internal class AppPlatformPlayHistoryPort(
     override suspend fun scrobbleNetease(songId: Long, listenedSec: Long, durationSec: Long, completed: Boolean) {
         neteaseClient().scrobbleSongCancellable(songId, listenedSec, durationSec, completed, deviceName())
     }
+
+    override suspend fun resolveNeteaseSongIdForLocalSong(song: SongItem): Long? =
+        localSongMatcher(neteaseClient()).matchLocalSong(song)
 
     override suspend fun resolveBiliTarget(song: SongItem): BiliPlayHistoryTarget? =
         resolveBiliPlayHistoryTarget(song, biliClient())

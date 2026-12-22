@@ -38,9 +38,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,7 +90,14 @@ internal fun HomeTitleBar(
  * 分区标题图标与网格卡片左边缘对齐。
  */
 @Composable
-internal fun SectionHeader(icon: ImageVector, title: String, onClick: (() -> Unit)? = null) {
+internal fun SectionHeader(
+    icon: ImageVector,
+    title: String,
+    onClick: (() -> Unit)? = null,
+    onRefresh: (() -> Unit)? = null,
+    refreshing: Boolean = false,
+    refreshEnabled: Boolean = true
+) {
     val clickableModifier = if (onClick != null) {
         Modifier.clickable(role = Role.Button, onClick = onClick)
     } else {
@@ -96,41 +106,82 @@ internal fun SectionHeader(icon: ImageVector, title: String, onClick: (() -> Uni
     val clean = NeriDesign.isClean
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = clickableModifier
+        modifier = Modifier
+            .fillMaxWidth()
             .heightIn(min = if (onClick == null) 36.dp else 48.dp)
             .padding(top = if (onClick == null) 0.dp else 8.dp)
     ) {
-        if (!clean) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = clickableModifier.weight(1f)
+        ) {
+            if (!clean) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = if (clean) null else FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (onClick != null) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(16.dp)
+                    tint = if (clean) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(Modifier.width(10.dp))
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = if (clean) null else FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        if (onClick != null) {
+        if (onRefresh != null) {
+            SectionRefreshButton(
+                onRefresh = onRefresh,
+                refreshing = refreshing,
+                enabled = refreshEnabled
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SectionRefreshButton(
+    onRefresh: () -> Unit,
+    refreshing: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    HapticIconButton(
+        onClick = onRefresh,
+        enabled = enabled && !refreshing,
+        modifier = modifier.size(32.dp)
+    ) {
+        if (refreshing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
             Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = if (clean) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = stringResource(CoreCommonR.string.recommend_refresh),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
     }

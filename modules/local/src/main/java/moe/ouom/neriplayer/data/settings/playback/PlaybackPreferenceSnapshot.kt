@@ -30,6 +30,12 @@ import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_NETE
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_YOUTUBE_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.SettingsKeys
+import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_GD_MUSIC_SERVICE_LINE
+import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_NETEASE_DOWNLOAD_SOURCE
+import moe.ouom.neriplayer.data.model.netease.playback.DEFAULT_NETEASE_PLAYBACK_SOURCE
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLinePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.NeteaseDownloadSourcePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.NeteasePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_AMLL_TTML_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_BILI_CC_SUBTITLE_LYRIC_OFFSET_MS
@@ -89,7 +95,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.resolveAudioEffectsSettin
 import androidx.core.content.edit
 
 private const val PLAYBACK_SNAPSHOT_PREFS = "playback_snapshot_cache"
-private const val PLAYBACK_SNAPSHOT_SCHEMA_VERSION = 5
+private const val PLAYBACK_SNAPSHOT_SCHEMA_VERSION = 6
 private const val PLAYBACK_SNAPSHOT_SCHEMA_VERSION_KEY = "schema_version"
 private const val PLAYBACK_SNAPSHOT_READY_KEY = "ready"
 private const val PLAYBACK_AUDIO_QUALITY_KEY = "audio_quality"
@@ -110,6 +116,9 @@ private const val PLAYBACK_REMEMBER_LONG_FORM_PROGRESS_KEY =
 private const val PLAYBACK_KEEP_MODE_STATE_KEY = "keep_playback_mode_state"
 private const val PLAYBACK_NETEASE_AUTO_SOURCE_SWITCH_KEY = "netease_auto_source_switch"
 private const val PLAYBACK_NETEASE_LOCAL_SOURCE_FALLBACK_KEY = "netease_local_source_fallback"
+private const val PLAYBACK_NETEASE_PLAYBACK_SOURCE_KEY = "netease_playback_source"
+private const val PLAYBACK_NETEASE_DOWNLOAD_SOURCE_KEY = "netease_download_source"
+private const val PLAYBACK_GD_MUSIC_SERVICE_LINE_KEY = "gd_music_service_line"
 private const val PLAYBACK_FADE_IN_KEY = "playback_fade_in"
 private const val PLAYBACK_CROSSFADE_NEXT_KEY = "playback_crossfade_next"
 private const val PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY_KEY =
@@ -235,147 +244,74 @@ private fun persistNormalizedPlaybackPreferenceSnapshot(
         .edit {
             putBoolean(PLAYBACK_SNAPSHOT_READY_KEY, true)
                 .putInt(PLAYBACK_SNAPSHOT_SCHEMA_VERSION_KEY, PLAYBACK_SNAPSHOT_SCHEMA_VERSION)
-                .putString(PLAYBACK_AUDIO_QUALITY_KEY, normalizedSnapshot.audioQuality)
-                .putString(
-                    PLAYBACK_YOUTUBE_AUDIO_QUALITY_KEY,
-                    normalizedSnapshot.youtubeAudioQuality
-                )
-                .putString(PLAYBACK_BILI_AUDIO_QUALITY_KEY, normalizedSnapshot.biliAudioQuality)
-                .putBoolean(
-                    PLAYBACK_MOBILE_DATA_FOLLOW_DEFAULT_AUDIO_QUALITY_KEY,
-                    normalizedSnapshot.mobileDataFollowDefaultAudioQuality
-                )
-                .putString(
-                    PLAYBACK_MOBILE_DATA_NETEASE_AUDIO_QUALITY_KEY,
-                    normalizedSnapshot.mobileDataNeteaseAudioQuality
-                )
-                .putString(
-                    PLAYBACK_MOBILE_DATA_YOUTUBE_AUDIO_QUALITY_KEY,
-                    normalizedSnapshot.mobileDataYouTubeAudioQuality
-                )
-                .putString(
-                    PLAYBACK_MOBILE_DATA_BILI_AUDIO_QUALITY_KEY,
-                    normalizedSnapshot.mobileDataBiliAudioQuality
-                )
-                .putBoolean(PLAYBACK_KEEP_PROGRESS_KEY, normalizedSnapshot.keepLastPlaybackProgress)
-                .putBoolean(
-                    PLAYBACK_REMEMBER_LONG_FORM_PROGRESS_KEY,
-                    normalizedSnapshot.rememberLongFormPlaybackProgress
-                )
-                .putBoolean(PLAYBACK_KEEP_MODE_STATE_KEY, normalizedSnapshot.keepPlaybackModeState)
-                .putBoolean(
-                    PLAYBACK_NETEASE_AUTO_SOURCE_SWITCH_KEY,
-                    normalizedSnapshot.neteaseAutoSourceSwitch
-                )
-                .putBoolean(
-                    PLAYBACK_NETEASE_LOCAL_SOURCE_FALLBACK_KEY,
-                    normalizedSnapshot.neteaseLocalSourceFallback
-                )
-                .putBoolean(PLAYBACK_FADE_IN_KEY, normalizedSnapshot.playbackFadeIn)
-                .putBoolean(PLAYBACK_CROSSFADE_NEXT_KEY, normalizedSnapshot.playbackCrossfadeNext)
-                .putBoolean(
-                    PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY_KEY,
-                    normalizedSnapshot.sleepTimerFinishCurrentOnExpiry
-                )
-                .putLong(PLAYBACK_FADE_IN_DURATION_KEY, normalizedSnapshot.playbackFadeInDurationMs)
-                .putLong(
-                    PLAYBACK_FADE_OUT_DURATION_KEY,
-                    normalizedSnapshot.playbackFadeOutDurationMs
-                )
-                .putLong(
-                    PLAYBACK_CROSSFADE_IN_DURATION_KEY,
-                    normalizedSnapshot.playbackCrossfadeInDurationMs
-                )
-                .putLong(
-                    PLAYBACK_CROSSFADE_OUT_DURATION_KEY,
-                    normalizedSnapshot.playbackCrossfadeOutDurationMs
-                )
-                .putFloat(PLAYBACK_SPEED_KEY, normalizedSnapshot.playbackSpeed)
-                .putFloat(PLAYBACK_PITCH_KEY, normalizedSnapshot.playbackPitch)
-                .putInt(PLAYBACK_LOUDNESS_KEY, normalizedSnapshot.playbackLoudnessGainMb)
-                .putFloat(PLAYBACK_VOLUME_BALANCE_KEY, normalizedSnapshot.playbackVolumeBalance)
-                .putBoolean(
-                    PLAYBACK_VOLUME_NORMALIZATION_KEY,
-                    normalizedSnapshot.playbackVolumeNormalizationEnabled
-                )
-                .putBoolean(
-                    PLAYBACK_HIGH_RESOLUTION_OUTPUT_KEY,
-                    normalizedSnapshot.playbackHighResolutionOutputEnabled
-                )
-                .putBoolean(
-                    PLAYBACK_EQUALIZER_ENABLED_KEY,
-                    normalizedSnapshot.playbackEqualizerEnabled
-                )
-                .putString(
-                    PLAYBACK_EQUALIZER_PRESET_KEY,
-                    normalizedSnapshot.playbackEqualizerPreset
-                )
-                .putString(PLAYBACK_EQUALIZER_LEVELS_KEY, encodedBandLevels)
-                .putString(
-                    PLAYBACK_AUDIO_EFFECTS_SETTINGS_KEY,
-                    normalizedSnapshot.audioEffectsSettingsJson
-                )
-                .putBoolean(
-                    PLAYBACK_STOP_ON_BLUETOOTH_KEY,
-                    normalizedSnapshot.stopOnBluetoothDisconnect
-                )
-                .putBoolean(
-                    PLAYBACK_USB_EXCLUSIVE_KEY,
-                    normalizedSnapshot.usbExclusivePlayback
-                )
-                .putString(
-                    PLAYBACK_USB_EXCLUSIVE_DEVICE_KEY,
-                    normalizedSnapshot.usbExclusiveDeviceKey
-                )
-                .putBoolean(
-                    PLAYBACK_USB_EXCLUSIVE_BIT_PERFECT_KEY,
-                    normalizedSnapshot.usbExclusiveBitPerfect
-                )
-                .putUsbExclusivePreferences(normalizedSnapshot.toUsbExclusivePreferences())
-                .putBoolean(PLAYBACK_ALLOW_MIXED_KEY, normalizedSnapshot.allowMixedPlayback)
-                .putBoolean(
-                    PLAYBACK_PREEMPT_AUDIO_FOCUS_KEY,
-                    normalizedSnapshot.preemptAudioFocus
-                )
-                .putLong(
-                    PLAYBACK_CLOUD_MUSIC_LYRIC_OFFSET_KEY,
-                    normalizedSnapshot.cloudMusicLyricDefaultOffsetMs
-                )
-                .putLong(
-                    PLAYBACK_QQ_MUSIC_LYRIC_OFFSET_KEY,
-                    normalizedSnapshot.qqMusicLyricDefaultOffsetMs
-                )
-                .putLong(
-                    PLAYBACK_KUGOU_LYRIC_OFFSET_KEY,
-                    normalizedSnapshot.kugouLyricDefaultOffsetMs
-                )
-                .putLong(
-                    PLAYBACK_LRCLIB_LYRIC_OFFSET_KEY,
-                    normalizedSnapshot.lrclibLyricDefaultOffsetMs
-                )
-                .putLong(
-                    PLAYBACK_AMLL_TTML_LYRIC_OFFSET_KEY,
-                    normalizedSnapshot.amllTtmlLyricDefaultOffsetMs
-                )
-                .putLong(
-                    PLAYBACK_BILI_CC_SUBTITLE_LYRIC_OFFSET_KEY,
-                    normalizedSnapshot.biliCcSubtitleLyricDefaultOffsetMs
-                )
-                .putBoolean(PLAYBACK_LYRICON_ENABLED_KEY, normalizedSnapshot.lyriconEnabled)
-                .putBoolean(
-                    PLAYBACK_AMLL_LYRICS_ENABLED_KEY,
-                    normalizedSnapshot.amllLyricsEnabled
-                )
-                .putBoolean(
-                    PLAYBACK_PREFER_WORD_TIMED_LYRICS_KEY,
-                    normalizedSnapshot.preferWordTimedLyrics
-                )
-                .putString(
-                    PLAYBACK_DEFAULT_LYRIC_SOURCE_KEY,
-                    normalizedSnapshot.defaultLyricSource
-                )
-                .putLong(PLAYBACK_MAX_CACHE_SIZE_BYTES_KEY, normalizedSnapshot.maxCacheSizeBytes)
+                .putPlaybackSnapshotQualityAndSourceFields(normalizedSnapshot)
+                .putPlaybackSnapshotAudioAndOutputFields(normalizedSnapshot, encodedBandLevels)
+                .putPlaybackSnapshotLyricFields(normalizedSnapshot)
         }
+}
+
+private fun SharedPreferences.Editor.putPlaybackSnapshotQualityAndSourceFields(
+    normalizedSnapshot: PlaybackPreferenceSnapshot
+): SharedPreferences.Editor =
+    putString(PLAYBACK_AUDIO_QUALITY_KEY, normalizedSnapshot.audioQuality)
+        .putString(PLAYBACK_YOUTUBE_AUDIO_QUALITY_KEY, normalizedSnapshot.youtubeAudioQuality)
+        .putString(PLAYBACK_BILI_AUDIO_QUALITY_KEY, normalizedSnapshot.biliAudioQuality)
+        .putBoolean(PLAYBACK_MOBILE_DATA_FOLLOW_DEFAULT_AUDIO_QUALITY_KEY, normalizedSnapshot.mobileDataFollowDefaultAudioQuality)
+        .putString(PLAYBACK_MOBILE_DATA_NETEASE_AUDIO_QUALITY_KEY, normalizedSnapshot.mobileDataNeteaseAudioQuality)
+        .putString(PLAYBACK_MOBILE_DATA_YOUTUBE_AUDIO_QUALITY_KEY, normalizedSnapshot.mobileDataYouTubeAudioQuality)
+        .putString(PLAYBACK_MOBILE_DATA_BILI_AUDIO_QUALITY_KEY, normalizedSnapshot.mobileDataBiliAudioQuality)
+        .putBoolean(PLAYBACK_KEEP_PROGRESS_KEY, normalizedSnapshot.keepLastPlaybackProgress)
+        .putBoolean(PLAYBACK_REMEMBER_LONG_FORM_PROGRESS_KEY, normalizedSnapshot.rememberLongFormPlaybackProgress)
+        .putBoolean(PLAYBACK_KEEP_MODE_STATE_KEY, normalizedSnapshot.keepPlaybackModeState)
+        .putBoolean(PLAYBACK_NETEASE_AUTO_SOURCE_SWITCH_KEY, normalizedSnapshot.neteaseAutoSourceSwitch)
+        .putBoolean(PLAYBACK_NETEASE_LOCAL_SOURCE_FALLBACK_KEY, normalizedSnapshot.neteaseLocalSourceFallback)
+        .putString(PLAYBACK_NETEASE_PLAYBACK_SOURCE_KEY, normalizedSnapshot.neteasePlaybackSource)
+        .putString(PLAYBACK_NETEASE_DOWNLOAD_SOURCE_KEY, normalizedSnapshot.neteaseDownloadSource)
+        .putString(PLAYBACK_GD_MUSIC_SERVICE_LINE_KEY, normalizedSnapshot.gdMusicServiceLine)
+
+private fun SharedPreferences.Editor.putPlaybackSnapshotAudioAndOutputFields(
+    normalizedSnapshot: PlaybackPreferenceSnapshot,
+    encodedBandLevels: String
+): SharedPreferences.Editor =
+    putBoolean(PLAYBACK_FADE_IN_KEY, normalizedSnapshot.playbackFadeIn)
+        .putBoolean(PLAYBACK_CROSSFADE_NEXT_KEY, normalizedSnapshot.playbackCrossfadeNext)
+        .putBoolean(PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY_KEY, normalizedSnapshot.sleepTimerFinishCurrentOnExpiry)
+        .putLong(PLAYBACK_FADE_IN_DURATION_KEY, normalizedSnapshot.playbackFadeInDurationMs)
+        .putLong(PLAYBACK_FADE_OUT_DURATION_KEY, normalizedSnapshot.playbackFadeOutDurationMs)
+        .putLong(PLAYBACK_CROSSFADE_IN_DURATION_KEY, normalizedSnapshot.playbackCrossfadeInDurationMs)
+        .putLong(PLAYBACK_CROSSFADE_OUT_DURATION_KEY, normalizedSnapshot.playbackCrossfadeOutDurationMs)
+        .putFloat(PLAYBACK_SPEED_KEY, normalizedSnapshot.playbackSpeed)
+        .putFloat(PLAYBACK_PITCH_KEY, normalizedSnapshot.playbackPitch)
+        .putInt(PLAYBACK_LOUDNESS_KEY, normalizedSnapshot.playbackLoudnessGainMb)
+        .putFloat(PLAYBACK_VOLUME_BALANCE_KEY, normalizedSnapshot.playbackVolumeBalance)
+        .putBoolean(PLAYBACK_VOLUME_NORMALIZATION_KEY, normalizedSnapshot.playbackVolumeNormalizationEnabled)
+        .putBoolean(PLAYBACK_HIGH_RESOLUTION_OUTPUT_KEY, normalizedSnapshot.playbackHighResolutionOutputEnabled)
+        .putBoolean(PLAYBACK_EQUALIZER_ENABLED_KEY, normalizedSnapshot.playbackEqualizerEnabled)
+        .putString(PLAYBACK_EQUALIZER_PRESET_KEY, normalizedSnapshot.playbackEqualizerPreset)
+        .putString(PLAYBACK_EQUALIZER_LEVELS_KEY, encodedBandLevels)
+        .putString(PLAYBACK_AUDIO_EFFECTS_SETTINGS_KEY, normalizedSnapshot.audioEffectsSettingsJson)
+        .putBoolean(PLAYBACK_STOP_ON_BLUETOOTH_KEY, normalizedSnapshot.stopOnBluetoothDisconnect)
+        .putBoolean(PLAYBACK_USB_EXCLUSIVE_KEY, normalizedSnapshot.usbExclusivePlayback)
+        .putString(PLAYBACK_USB_EXCLUSIVE_DEVICE_KEY, normalizedSnapshot.usbExclusiveDeviceKey)
+        .putBoolean(PLAYBACK_USB_EXCLUSIVE_BIT_PERFECT_KEY, normalizedSnapshot.usbExclusiveBitPerfect)
+        .putUsbExclusivePreferences(normalizedSnapshot.toUsbExclusivePreferences())
+        .putBoolean(PLAYBACK_ALLOW_MIXED_KEY, normalizedSnapshot.allowMixedPlayback)
+        .putBoolean(PLAYBACK_PREEMPT_AUDIO_FOCUS_KEY, normalizedSnapshot.preemptAudioFocus)
+
+private fun SharedPreferences.Editor.putPlaybackSnapshotLyricFields(
+    normalizedSnapshot: PlaybackPreferenceSnapshot
+): SharedPreferences.Editor =
+    putLong(PLAYBACK_CLOUD_MUSIC_LYRIC_OFFSET_KEY, normalizedSnapshot.cloudMusicLyricDefaultOffsetMs)
+        .putLong(PLAYBACK_QQ_MUSIC_LYRIC_OFFSET_KEY, normalizedSnapshot.qqMusicLyricDefaultOffsetMs)
+        .putLong(PLAYBACK_KUGOU_LYRIC_OFFSET_KEY, normalizedSnapshot.kugouLyricDefaultOffsetMs)
+        .putLong(PLAYBACK_LRCLIB_LYRIC_OFFSET_KEY, normalizedSnapshot.lrclibLyricDefaultOffsetMs)
+        .putLong(PLAYBACK_AMLL_TTML_LYRIC_OFFSET_KEY, normalizedSnapshot.amllTtmlLyricDefaultOffsetMs)
+        .putLong(PLAYBACK_BILI_CC_SUBTITLE_LYRIC_OFFSET_KEY, normalizedSnapshot.biliCcSubtitleLyricDefaultOffsetMs)
+        .putBoolean(PLAYBACK_LYRICON_ENABLED_KEY, normalizedSnapshot.lyriconEnabled)
+        .putBoolean(PLAYBACK_AMLL_LYRICS_ENABLED_KEY, normalizedSnapshot.amllLyricsEnabled)
+        .putBoolean(PLAYBACK_PREFER_WORD_TIMED_LYRICS_KEY, normalizedSnapshot.preferWordTimedLyrics)
+        .putString(PLAYBACK_DEFAULT_LYRIC_SOURCE_KEY, normalizedSnapshot.defaultLyricSource)
+        .putLong(PLAYBACK_MAX_CACHE_SIZE_BYTES_KEY, normalizedSnapshot.maxCacheSizeBytes)
 }
 
 fun Preferences.toPlaybackPreferenceSnapshot(): PlaybackPreferenceSnapshot {
@@ -411,6 +347,18 @@ fun Preferences.toPlaybackPreferenceSnapshot(): PlaybackPreferenceSnapshot {
         keepPlaybackModeState = valueOr(SettingsKeys.KEEP_PLAYBACK_MODE_STATE, true),
         neteaseAutoSourceSwitch = valueOr(SettingsKeys.NETEASE_AUTO_SOURCE_SWITCH, false),
         neteaseLocalSourceFallback = valueOr(SettingsKeys.NETEASE_LOCAL_SOURCE_FALLBACK, false),
+        neteasePlaybackSource = valueOr(
+            SettingsKeys.NETEASE_PLAYBACK_SOURCE,
+            DEFAULT_NETEASE_PLAYBACK_SOURCE
+        ),
+        neteaseDownloadSource = valueOr(
+            SettingsKeys.NETEASE_DOWNLOAD_SOURCE,
+            DEFAULT_NETEASE_DOWNLOAD_SOURCE
+        ),
+        gdMusicServiceLine = valueOr(
+            SettingsKeys.GD_MUSIC_SERVICE_LINE,
+            DEFAULT_GD_MUSIC_SERVICE_LINE
+        ),
         playbackFadeIn = valueOr(SettingsKeys.PLAYBACK_FADE_IN, true),
         playbackCrossfadeNext = valueOr(SettingsKeys.PLAYBACK_CROSSFADE_NEXT, true),
         sleepTimerFinishCurrentOnExpiry = valueOr(SettingsKeys.PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY, false),
@@ -538,102 +486,57 @@ private fun SharedPreferences.toCachedPlaybackPreferenceSnapshot(): PlaybackPref
             prefs.getBoolean(PLAYBACK_NETEASE_AUTO_SOURCE_SWITCH_KEY, false),
         neteaseLocalSourceFallback =
             prefs.getBoolean(PLAYBACK_NETEASE_LOCAL_SOURCE_FALLBACK_KEY, false),
+        neteasePlaybackSource = prefs.stringOr(PLAYBACK_NETEASE_PLAYBACK_SOURCE_KEY, DEFAULT_NETEASE_PLAYBACK_SOURCE),
+        neteaseDownloadSource = prefs.stringOr(PLAYBACK_NETEASE_DOWNLOAD_SOURCE_KEY, DEFAULT_NETEASE_DOWNLOAD_SOURCE),
+        gdMusicServiceLine = prefs.stringOr(PLAYBACK_GD_MUSIC_SERVICE_LINE_KEY, DEFAULT_GD_MUSIC_SERVICE_LINE),
         playbackFadeIn = prefs.getBoolean(PLAYBACK_FADE_IN_KEY, true),
         playbackCrossfadeNext = prefs.getBoolean(PLAYBACK_CROSSFADE_NEXT_KEY, true),
-        sleepTimerFinishCurrentOnExpiry = prefs.getBoolean(
-            PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY_KEY,
-            false
-        ),
+        sleepTimerFinishCurrentOnExpiry = prefs.getBoolean(PLAYBACK_SLEEP_TIMER_FINISH_CURRENT_ON_EXPIRY_KEY, false),
         playbackFadeInDurationMs = prefs.getLong(PLAYBACK_FADE_IN_DURATION_KEY, 500L),
         playbackFadeOutDurationMs = prefs.getLong(PLAYBACK_FADE_OUT_DURATION_KEY, 500L),
-        playbackCrossfadeInDurationMs =
-            prefs.getLong(PLAYBACK_CROSSFADE_IN_DURATION_KEY, 500L),
-        playbackCrossfadeOutDurationMs =
-            prefs.getLong(PLAYBACK_CROSSFADE_OUT_DURATION_KEY, 500L),
+        playbackCrossfadeInDurationMs = prefs.getLong(PLAYBACK_CROSSFADE_IN_DURATION_KEY, 500L),
+        playbackCrossfadeOutDurationMs = prefs.getLong(PLAYBACK_CROSSFADE_OUT_DURATION_KEY, 500L),
         playbackSpeed = prefs.getFloat(PLAYBACK_SPEED_KEY, DEFAULT_PLAYBACK_SPEED),
         playbackPitch = prefs.getFloat(PLAYBACK_PITCH_KEY, DEFAULT_PLAYBACK_PITCH),
-        playbackLoudnessGainMb = prefs.getInt(
-            PLAYBACK_LOUDNESS_KEY,
-            DEFAULT_PLAYBACK_LOUDNESS_GAIN_MB
-        ),
-        playbackVolumeBalance = prefs.getFloat(
-            PLAYBACK_VOLUME_BALANCE_KEY,
-            DEFAULT_PLAYBACK_VOLUME_BALANCE
-        ),
-        playbackVolumeNormalizationEnabled = prefs.getBoolean(
-            PLAYBACK_VOLUME_NORMALIZATION_KEY,
-            false
-        ),
-        playbackHighResolutionOutputEnabled = prefs.getBoolean(
-            PLAYBACK_HIGH_RESOLUTION_OUTPUT_KEY,
-            false
-        ),
-        playbackEqualizerEnabled =
-            prefs.getBoolean(PLAYBACK_EQUALIZER_ENABLED_KEY, false),
+        playbackLoudnessGainMb = prefs.getInt(PLAYBACK_LOUDNESS_KEY, DEFAULT_PLAYBACK_LOUDNESS_GAIN_MB),
+        playbackVolumeBalance = prefs.getFloat(PLAYBACK_VOLUME_BALANCE_KEY, DEFAULT_PLAYBACK_VOLUME_BALANCE),
+        playbackVolumeNormalizationEnabled = prefs.getBoolean(PLAYBACK_VOLUME_NORMALIZATION_KEY, false),
+        playbackHighResolutionOutputEnabled = prefs.getBoolean(PLAYBACK_HIGH_RESOLUTION_OUTPUT_KEY, false),
+        playbackEqualizerEnabled = prefs.getBoolean(PLAYBACK_EQUALIZER_ENABLED_KEY, false),
         playbackEqualizerPreset = prefs.stringOr(PLAYBACK_EQUALIZER_PRESET_KEY, PlaybackEqualizerPresetId.FLAT),
-        playbackEqualizerCustomBandLevels = decodePlaybackEqualizerBandLevels(
-            prefs.getString(PLAYBACK_EQUALIZER_LEVELS_KEY, null)
-        ),
+        playbackEqualizerCustomBandLevels = decodePlaybackEqualizerBandLevels(prefs.getString(PLAYBACK_EQUALIZER_LEVELS_KEY, null)),
         audioEffectsSettingsJson = prefs.stringOr(PLAYBACK_AUDIO_EFFECTS_SETTINGS_KEY, ""),
         stopOnBluetoothDisconnect = prefs.getBoolean(PLAYBACK_STOP_ON_BLUETOOTH_KEY, true),
         usbExclusivePlayback = prefs.getBoolean(PLAYBACK_USB_EXCLUSIVE_KEY, false),
-        usbExclusiveDeviceKey = normalizeUsbExclusiveDeviceKey(
-            prefs.getString(
-                PLAYBACK_USB_EXCLUSIVE_DEVICE_KEY,
-                usbExclusivePreferences.selectedDeviceKey
-            )
-        ),
+        usbExclusiveDeviceKey = normalizeUsbExclusiveDeviceKey(prefs.getString(PLAYBACK_USB_EXCLUSIVE_DEVICE_KEY, usbExclusivePreferences.selectedDeviceKey)),
         usbExclusiveSampleRateMode = usbExclusivePreferences.sampleRateMode.storageValue,
         usbExclusiveBitDepthMode = usbExclusivePreferences.bitDepthMode.storageValue,
         usbExclusiveBitPerfect = usbExclusivePreferences.bitPerfect,
         usbExclusiveBufferProfile = usbExclusivePreferences.bufferProfile.storageValue,
-        usbExclusiveUnsupportedFormatPolicy =
-            usbExclusivePreferences.unsupportedFormatPolicy.storageValue,
-        usbExclusiveSampleRateCompatibility =
-            usbExclusivePreferences.sampleRateCompatibilityEnabled,
-        usbExclusiveBitDepthCompatibility =
-            usbExclusivePreferences.bitDepthCompatibilityEnabled,
-        usbExclusiveChannelCompatibility =
-            usbExclusivePreferences.channelCompatibilityEnabled,
+        usbExclusiveUnsupportedFormatPolicy = usbExclusivePreferences.unsupportedFormatPolicy.storageValue,
+        usbExclusiveSampleRateCompatibility = usbExclusivePreferences.sampleRateCompatibilityEnabled,
+        usbExclusiveBitDepthCompatibility = usbExclusivePreferences.bitDepthCompatibilityEnabled,
+        usbExclusiveChannelCompatibility = usbExclusivePreferences.channelCompatibilityEnabled,
         usbExclusiveForegroundBufferMs = usbExclusivePreferences.foregroundBufferMs,
         usbExclusiveBackgroundBufferMs = usbExclusivePreferences.backgroundBufferMs,
         usbExclusiveVolumeRiskThresholdDbfs = usbExclusivePreferences.volumeRiskThresholdDbfs,
         allowMixedPlayback = prefs.getBoolean(PLAYBACK_ALLOW_MIXED_KEY, false),
         preemptAudioFocus = prefs.getBoolean(PLAYBACK_PREEMPT_AUDIO_FOCUS_KEY, true),
-        cloudMusicLyricDefaultOffsetMs = prefs.getLong(
-            PLAYBACK_CLOUD_MUSIC_LYRIC_OFFSET_KEY,
-            DEFAULT_CLOUD_MUSIC_LYRIC_OFFSET_MS
-        ),
-        qqMusicLyricDefaultOffsetMs = prefs.getLong(
-            PLAYBACK_QQ_MUSIC_LYRIC_OFFSET_KEY,
-            DEFAULT_QQ_MUSIC_LYRIC_OFFSET_MS
-        ),
-        kugouLyricDefaultOffsetMs = prefs.getLong(
-            PLAYBACK_KUGOU_LYRIC_OFFSET_KEY,
-            DEFAULT_KUGOU_LYRIC_OFFSET_MS
-        ),
-        lrclibLyricDefaultOffsetMs = prefs.getLong(
-            PLAYBACK_LRCLIB_LYRIC_OFFSET_KEY,
-            DEFAULT_LRCLIB_LYRIC_OFFSET_MS
-        ),
-        amllTtmlLyricDefaultOffsetMs = prefs.getLong(
-            PLAYBACK_AMLL_TTML_LYRIC_OFFSET_KEY,
-            DEFAULT_AMLL_TTML_LYRIC_OFFSET_MS
-        ),
-        biliCcSubtitleLyricDefaultOffsetMs = prefs.getLong(
-            PLAYBACK_BILI_CC_SUBTITLE_LYRIC_OFFSET_KEY,
-            DEFAULT_BILI_CC_SUBTITLE_LYRIC_OFFSET_MS
-        ),
+        cloudMusicLyricDefaultOffsetMs = prefs.lyricOffset(PLAYBACK_CLOUD_MUSIC_LYRIC_OFFSET_KEY, DEFAULT_CLOUD_MUSIC_LYRIC_OFFSET_MS),
+        qqMusicLyricDefaultOffsetMs = prefs.lyricOffset(PLAYBACK_QQ_MUSIC_LYRIC_OFFSET_KEY, DEFAULT_QQ_MUSIC_LYRIC_OFFSET_MS),
+        kugouLyricDefaultOffsetMs = prefs.lyricOffset(PLAYBACK_KUGOU_LYRIC_OFFSET_KEY, DEFAULT_KUGOU_LYRIC_OFFSET_MS),
+        lrclibLyricDefaultOffsetMs = prefs.lyricOffset(PLAYBACK_LRCLIB_LYRIC_OFFSET_KEY, DEFAULT_LRCLIB_LYRIC_OFFSET_MS),
+        amllTtmlLyricDefaultOffsetMs = prefs.lyricOffset(PLAYBACK_AMLL_TTML_LYRIC_OFFSET_KEY, DEFAULT_AMLL_TTML_LYRIC_OFFSET_MS),
+        biliCcSubtitleLyricDefaultOffsetMs = prefs.lyricOffset(PLAYBACK_BILI_CC_SUBTITLE_LYRIC_OFFSET_KEY, DEFAULT_BILI_CC_SUBTITLE_LYRIC_OFFSET_MS),
         lyriconEnabled = prefs.getBoolean(PLAYBACK_LYRICON_ENABLED_KEY, false),
         amllLyricsEnabled = prefs.getBoolean(PLAYBACK_AMLL_LYRICS_ENABLED_KEY, true),
         preferWordTimedLyrics = prefs.getBoolean(PLAYBACK_PREFER_WORD_TIMED_LYRICS_KEY, true),
         defaultLyricSource = prefs.stringOr(PLAYBACK_DEFAULT_LYRIC_SOURCE_KEY, DEFAULT_LYRIC_SOURCE),
-        maxCacheSizeBytes = prefs.getLong(
-            PLAYBACK_MAX_CACHE_SIZE_BYTES_KEY,
-            CacheSizePolicy.DEFAULT_CACHE_SIZE_BYTES
-        )
+        maxCacheSizeBytes = prefs.getLong(PLAYBACK_MAX_CACHE_SIZE_BYTES_KEY, CacheSizePolicy.DEFAULT_CACHE_SIZE_BYTES)
     ).sanitized()
 }
+
+private fun SharedPreferences.lyricOffset(key: String, defaultValue: Long): Long = getLong(key, defaultValue)
 
 private fun legacyMobileDataFollowsDefaultQuality(legacyMobileDataQuality: String?): Boolean =
     resolveLegacyMobileDataFollowDefaultAudioQuality(legacyMobileDataQuality) ?: true
@@ -707,7 +610,10 @@ fun PlaybackPreferenceSnapshot.sanitized(): PlaybackPreferenceSnapshot {
             biliCcSubtitleLyricDefaultOffsetMs
         ),
         defaultLyricSource = LyricSourcePreferencePolicy.normalize(defaultLyricSource),
-        maxCacheSizeBytes = CacheSizePolicy.normalizeCacheSizeBytes(maxCacheSizeBytes)
+        maxCacheSizeBytes = CacheSizePolicy.normalizeCacheSizeBytes(maxCacheSizeBytes),
+        neteasePlaybackSource = NeteasePlaybackSourcePreferencePolicy.normalize(neteasePlaybackSource),
+        neteaseDownloadSource = NeteaseDownloadSourcePreferencePolicy.normalize(neteaseDownloadSource),
+        gdMusicServiceLine = GdMusicServiceLinePreferencePolicy.normalize(gdMusicServiceLine)
     )
 }
 

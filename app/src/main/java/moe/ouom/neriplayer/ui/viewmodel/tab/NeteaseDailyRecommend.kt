@@ -91,6 +91,7 @@ private val NeteaseDailyDatePattern = Regex("""\d{4}-\d{2}-\d{2}""")
 /** 日推二级页的数据来源：今天的日推、历史日期、某一天的历史日推 */
 internal interface NeteaseDailyRecommendPages {
     suspend fun loadToday(): NeteaseDailyRecommendPage
+    suspend fun loadToday(afresh: Boolean): NeteaseDailyRecommendPage = loadToday()
     suspend fun loadHistoryDates(): List<String>
     suspend fun loadHistory(date: String): NeteaseDailyRecommendPage
 }
@@ -98,8 +99,10 @@ internal interface NeteaseDailyRecommendPages {
 internal class NeteaseDailyRecommendLoader(
     private val client: NeteaseClient = AppContainer.neteaseClient
 ) : NeteaseDailyRecommendPages {
-    override suspend fun loadToday(): NeteaseDailyRecommendPage = withContext(Dispatchers.IO) {
-        parsePage(client.getDailyRecommendedSongs(afresh = true))
+    override suspend fun loadToday(): NeteaseDailyRecommendPage = loadToday(afresh = false)
+
+    override suspend fun loadToday(afresh: Boolean): NeteaseDailyRecommendPage = withContext(Dispatchers.IO) {
+        parsePage(client.getDailyRecommendedSongs(afresh = afresh))
     }
 
     override suspend fun loadHistoryDates(): List<String> = withContext(Dispatchers.IO) {

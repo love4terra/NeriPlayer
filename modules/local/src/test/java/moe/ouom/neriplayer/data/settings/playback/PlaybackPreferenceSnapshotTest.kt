@@ -195,4 +195,31 @@ class PlaybackPreferenceSnapshotTest {
         assertTrue(snapshot.amllLyricsEnabled)
         assertEquals(1024L * 1024 * 1024, snapshot.maxCacheSizeBytes)
     }
+
+    @Test
+    fun `preferences preserve NetEase source modes and GD Music service line`() {
+        val snapshot = preferencesOf(
+            SettingsKeys.NETEASE_PLAYBACK_SOURCE to "official_only",
+            SettingsKeys.NETEASE_DOWNLOAD_SOURCE to "gd_only",
+            SettingsKeys.GD_MUSIC_SERVICE_LINE to "domestic"
+        ).toPlaybackPreferenceSnapshot()
+
+        assertEquals("official_only", snapshot.neteasePlaybackSource)
+        assertEquals("gd_only", snapshot.neteaseDownloadSource)
+        assertEquals("domestic", snapshot.gdMusicServiceLine)
+
+        val defaults = PlaybackPreferenceSnapshot()
+        assertEquals("gd_first", defaults.neteasePlaybackSource)
+        assertEquals("follow_playback", defaults.neteaseDownloadSource)
+        assertEquals("api", defaults.gdMusicServiceLine)
+
+        val sanitized = PlaybackPreferenceSnapshot(
+            neteasePlaybackSource = "bad",
+            neteaseDownloadSource = "bad",
+            gdMusicServiceLine = "unknown"
+        ).sanitized()
+        assertEquals("gd_first", sanitized.neteasePlaybackSource)
+        assertEquals("follow_playback", sanitized.neteaseDownloadSource)
+        assertEquals("api", sanitized.gdMusicServiceLine)
+    }
 }

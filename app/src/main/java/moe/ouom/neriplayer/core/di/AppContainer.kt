@@ -68,6 +68,9 @@ import moe.ouom.neriplayer.platform.lyrics.repository.QQMusicLyricsRepository
 import moe.ouom.neriplayer.platform.lyrics.api.client.KugouLyricsClient
 import moe.ouom.neriplayer.platform.lyrics.api.client.LrcLibClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
+import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePreference
+import moe.ouom.neriplayer.platform.gdmusic.GdMusicClient
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.platform.search.api.client.CloudMusicSearchApi
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
@@ -491,6 +494,20 @@ object AppContainer {
             }
         }
     }
+
+    val gdMusicClient by lazy {
+        GdMusicClient(
+            okHttpClient = sharedOkHttpClient,
+            serviceLineProvider = ::currentGdMusicServiceLine
+        )
+    }
+
+    suspend fun currentGdMusicServiceLine(): GdMusicServiceLine =
+        settingsRepo.gdMusicServiceLineFlow.first()
+
+    suspend fun currentNeteaseDownloadSource(): NeteaseAudioSourcePreference =
+        settingsRepo.neteaseDownloadSourceFlow.first()
+            .resolveForPlayback(settingsRepo.neteasePlaybackSourceFlow.first())
 
     internal val neteaseFavoriteSync by lazy {
         moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {

@@ -20,6 +20,7 @@ internal interface PlatformPlayHistoryPort {
     fun neteaseSignedIn(): Boolean
     suspend fun biliSignedIn(): Boolean
     suspend fun scrobbleNetease(songId: Long, listenedSec: Long, durationSec: Long, completed: Boolean)
+    suspend fun resolveNeteaseSongIdForLocalSong(song: SongItem): Long? = null
     suspend fun resolveBiliTarget(song: SongItem): BiliPlayHistoryTarget?
     suspend fun reportBiliProgress(target: BiliPlayHistoryTarget, playedSec: Long)
     suspend fun scrobbleServer(ref: ServerSongRef, timeMs: Long)
@@ -84,15 +85,23 @@ internal class PlatformPlayHistoryReporter(
     }
 
     private fun dispatchNetease(event: PlatformPlayReportEvent) {
-        val target = platformPlayHistoryTarget(event.song) as? PlatformPlayHistoryTarget.Netease ?: return
+        val explicitTarget = platformPlayHistoryTarget(event.song)
+        val directSongId = (explicitTarget as? PlatformPlayHistoryTarget.Netease)?.songId
+        if (explicitTarget != null && directSongId == null) return
+        if (directSongId == null && !isNeteaseLocalScrobbleCandidate(event.song)) return
         if (!shouldScrobbleNetease(event)) return
         report(PlayHistoryPlatform.NETEASE) {
             if (!port.neteaseSignedIn()) {
-                NPLogger.d(TAG, "netease play history skipped: not signed in, songId=${target.songId}")
+                NPLogger.d(TAG, "netease play history skipped: not signed in, songId=${directSongId ?: event.song.id}")
+                return@report
+            }
+            val songId = directSongId ?: port.resolveNeteaseSongIdForLocalSong(event.song)
+            if (songId == null || songId <= 0L) {
+                NPLogger.d(TAG, "netease play history skipped: local song unmatched, name=${event.song.name}")
                 return@report
             }
             port.scrobbleNetease(
-                songId = target.songId,
+                songId = songId,
                 listenedSec = event.listenedMs / 1000L,
                 durationSec = event.song.durationMs.coerceAtLeast(0L) / 1000L,
                 completed = (event as? PlatformPlayReportEvent.Finished)?.completed == true

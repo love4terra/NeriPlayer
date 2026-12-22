@@ -123,9 +123,16 @@
       "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem",
       "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage",
       "moe.ouom.neriplayer.data.model.bilibili.collection.SeriesArchivePage",
+      "java.lang.Double",
+      "java.text.SimpleDateFormat",
+      "java.util.Calendar",
+      "java.util.Date",
+      "java.util.TimeZone",
+      "kotlin.math.MathKt",
       "moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicHotVideo",
       "moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankPeriod",
       "moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankSong",
+      "moe.ouom.neriplayer.data.model.bilibili.music.BiliPagedVideoList",
       "moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget",
       "moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo",
       "moe.ouom.neriplayer.data.model.bilibili.playback.DashStream",
@@ -175,7 +182,14 @@
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
-      "moe.ouom.neriplayer.network.http.HttpDiagnosticsListenerKt": "自建的 OkHttpClient 需要挂上请求诊断，登录和接口失败时才有状态码、耗时与网络原因可查"
+      "moe.ouom.neriplayer.network.http.HttpDiagnosticsListenerKt": "自建的 OkHttpClient 需要挂上请求诊断，登录和接口失败时才有状态码、耗时与网络原因可查",
+      "java.lang.Double": "探索页播放量计数字符串的浮点解析返回 Double 包装类型",
+      "java.text.SimpleDateFormat": "探索页音乐子分区 7 天排行请求需要格式化 yyyyMMdd 日期窗口",
+      "java.util.Calendar": "同上，基于 Asia/Shanghai 时区计算 7 天前起止日期",
+      "java.util.Date": "同上，SimpleDateFormat.format 接收 Calendar.time 返回的 Date",
+      "java.util.TimeZone": "同上，固定按 Asia/Shanghai 计算 B 站分区排行日期窗口",
+      "kotlin.math.MathKt": "探索页解析将带小数播放量或万/亿计数四舍五入为 Long",
+      "moe.ouom.neriplayer.data.model.bilibili.music.BiliPagedVideoList": "探索页关注动态与子分区实时动态需要返回分页游标与登录状态"
     }
   },
   {
@@ -1570,6 +1584,8 @@
       "moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncPlan",
       "moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult",
       "moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist",
+      "moe.ouom.neriplayer.data.model.netease.toplist.NeteaseToplistChart",
+      "moe.ouom.neriplayer.data.model.netease.toplist.NeteaseToplistGroup",
       "moe.ouom.neriplayer.data.model.netease.cloud.NeteaseCloudPage",
       "moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaAward",
       "moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo",
@@ -1594,7 +1610,9 @@
       "moe.ouom.neriplayer.platform.netease.insight."
     ],
     "reasons": {
-      "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单"
+      "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
+      "moe.ouom.neriplayer.data.model.netease.toplist.NeteaseToplistChart": "探索页官方排行榜分区解析输出到独立的排行榜条目模型",
+      "moe.ouom.neriplayer.data.model.netease.toplist.NeteaseToplistGroup": "探索页官方排行榜分区解析输出到独立的排行榜分组模型"
     }
   },
   {

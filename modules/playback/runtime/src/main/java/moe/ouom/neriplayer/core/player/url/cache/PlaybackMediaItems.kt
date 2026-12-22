@@ -31,7 +31,11 @@ internal class PlaybackMediaItems(
         },
         youtubeQuality = trafficAwarePlaybackQuality::effectiveYouTubeQuality,
         biliQuality = trafficAwarePlaybackQuality::effectiveBiliQuality,
-        neteaseQuality = trafficAwarePlaybackQuality::effectiveNeteaseQuality
+        neteaseQuality = trafficAwarePlaybackQuality::effectiveNeteaseQuality,
+        neteaseSourceNamespace = {
+            val quality = playerPreferences.quality
+            quality.neteasePlaybackSource.cacheNamespace(quality.gdMusicServiceLine)
+        }
     )
 
     internal fun buildMediaItem(

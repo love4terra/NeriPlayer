@@ -28,6 +28,12 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.combine
 import moe.ouom.neriplayer.common.locale.DeviceLocale
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLinePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePreference
+import moe.ouom.neriplayer.data.model.netease.playback.NeteaseDownloadSourcePreference
+import moe.ouom.neriplayer.data.model.netease.playback.NeteaseDownloadSourcePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.NeteasePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackSourcePreference
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
@@ -285,6 +291,18 @@ class SettingsRepository(private val context: Context) {
     val youtubePlaybackSourceFlow: Flow<YouTubePlaybackSourcePreference> =
         settingFlow(AutoSettingsSchema.playback.youtubePlaybackSource)
             .map(YouTubePlaybackSourcePreferencePolicy::fromStorage)
+
+    val neteasePlaybackSourceFlow: Flow<NeteaseAudioSourcePreference> =
+        settingFlow(AutoSettingsSchema.playback.neteasePlaybackSource)
+            .map(NeteasePlaybackSourcePreferencePolicy::fromStorage)
+
+    val neteaseDownloadSourceFlow: Flow<NeteaseDownloadSourcePreference> =
+        settingFlow(AutoSettingsSchema.playback.neteaseDownloadSource)
+            .map(NeteaseDownloadSourcePreferencePolicy::fromStorage)
+
+    val gdMusicServiceLineFlow: Flow<GdMusicServiceLine> =
+        settingFlow(AutoSettingsSchema.playback.gdMusicServiceLine)
+            .map(GdMusicServiceLinePreferencePolicy::fromStorage)
 
     val biliAudioQualityFlow: Flow<String> =
         dataStoreSettingFlow { it[SettingsKeys.BILI_AUDIO_QUALITY] ?: "high" }
@@ -935,6 +953,36 @@ class SettingsRepository(private val context: Context) {
             setting = AutoSettingsSchema.playback.youtubePlaybackSource,
             value = source.storageValue
         )
+    }
+
+    suspend fun setNeteasePlaybackSource(source: NeteaseAudioSourcePreference) {
+        setSetting(
+            setting = AutoSettingsSchema.playback.neteasePlaybackSource,
+            value = source.storageValue
+        )
+        updatePlaybackPreferenceSnapshot(context) {
+            it.copy(neteasePlaybackSource = source.storageValue)
+        }
+    }
+
+    suspend fun setNeteaseDownloadSource(source: NeteaseDownloadSourcePreference) {
+        setSetting(
+            setting = AutoSettingsSchema.playback.neteaseDownloadSource,
+            value = source.storageValue
+        )
+        updatePlaybackPreferenceSnapshot(context) {
+            it.copy(neteaseDownloadSource = source.storageValue)
+        }
+    }
+
+    suspend fun setGdMusicServiceLine(serviceLine: GdMusicServiceLine) {
+        setSetting(
+            setting = AutoSettingsSchema.playback.gdMusicServiceLine,
+            value = serviceLine.storageValue
+        )
+        updatePlaybackPreferenceSnapshot(context) {
+            it.copy(gdMusicServiceLine = serviceLine.storageValue)
+        }
     }
 
     suspend fun setPreferWordTimedLyrics(enabled: Boolean) {

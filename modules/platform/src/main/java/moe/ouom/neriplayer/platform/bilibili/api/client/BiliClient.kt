@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterPage
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicHotVideo
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankPeriod
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankSong
+import moe.ouom.neriplayer.data.model.bilibili.music.BiliPagedVideoList
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.data.model.bilibili.playback.DashStream
 import moe.ouom.neriplayer.data.model.bilibili.playback.DolbyAudio
@@ -106,6 +107,8 @@ class BiliClient(
 
         // 官方接口 / WBI
         private const val BASE_PLAY_URL = "https://api.bilibili.com/x/player/wbi/playurl"
+        private const val DEFAULT_POPULAR_PAGE_SIZE = 50
+        private const val DEFAULT_FEED_REQUEST_COUNT = 20
         private const val NAV_URL = "https://api.bilibili.com/x/web-interface/nav"
         private const val WEB_TICKET_URL =
             "https://api.bilibili.com/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket"
@@ -223,6 +226,7 @@ class BiliClient(
 
     private val cookieSession = BiliCookieSession(cookieRepo, http)
     private val comments = BiliCommentApi(cookieRepo, cookieSession, http)
+    private val exploreApi = BiliExploreApi(cookieRepo, cookieSession, http)
     private val history = BiliHistoryApi(cookieRepo, http)
     // 字幕 CDN 直接返回文件内容, 关闭重定向避免 Cookie 被带到其他主机
     private val subtitleHttp: OkHttpClient = http.newBuilder()
@@ -1705,6 +1709,55 @@ class BiliClient(
         ).requireSuccessfulArray("music hot videos")
         parseMusicHotVideos(list)
     }
+
+    suspend fun getPopularVideos(
+        page: Int = 1,
+        pageSize: Int = DEFAULT_POPULAR_PAGE_SIZE
+    ): List<BiliMusicRankSong> = exploreApi.getPopularVideos(page = page, pageSize = pageSize)
+
+    suspend fun getMusicRegionFeedVideos(
+        displayId: Int = 1,
+        requestCount: Int = DEFAULT_FEED_REQUEST_COUNT
+    ): List<BiliMusicHotVideo> =
+        exploreApi.getMusicRegionFeedVideos(displayId = displayId, requestCount = requestCount)
+
+    suspend fun getRegionRankingVideos(
+        rid: Int,
+        day: Int = 7,
+        original: Int = 0
+    ): List<BiliMusicHotVideo> =
+        exploreApi.getRegionRankingVideos(rid = rid, day = day, original = original)
+
+    /** 获取音乐子分区 7 天时间窗口排行（支持 page 翻页） */
+    suspend fun getRegionNewlistRankVideos(
+        rid: Int,
+        page: Int = 1,
+        pageSize: Int = 20,
+        order: String = "click",
+        fallbackTname: String = ""
+    ): BiliPagedVideoList = exploreApi.getRegionNewlistRankVideos(
+        rid = rid,
+        page = page,
+        pageSize = pageSize,
+        order = order,
+        fallbackTname = fallbackTname
+    )
+
+    /** 获取当前已登录用户的 B 站关注视频动态流（支持 offset 游标翻页） */
+    suspend fun getDynamicVideoFeed(
+        offset: String = ""
+    ): BiliPagedVideoList = exploreApi.getDynamicVideoFeed(offset = offset)
+
+    /** 获取音乐子分区实时动态流（cursor 为空取首页动态，非空按 cbottom 向后翻页） */
+    suspend fun getRegionDynamicChildVideos(
+        rid: Int,
+        cursor: String = "",
+        fallbackTname: String = ""
+    ): BiliPagedVideoList = exploreApi.getRegionDynamicChildVideos(
+        rid = rid,
+        cursor = cursor,
+        fallbackTname = fallbackTname
+    )
 
     /**
      * 解析分页列表响应

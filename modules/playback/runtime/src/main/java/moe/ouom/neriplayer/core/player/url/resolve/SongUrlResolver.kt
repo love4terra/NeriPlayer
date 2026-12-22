@@ -72,6 +72,7 @@ internal class SongUrlResolver(
         shouldApplyCacheMutation: () -> Boolean = { true },
         preferYouTubeM4a: Boolean = false,
         requireYouTubeDirect: Boolean = false,
+        isPrefetch: Boolean = false,
         retryBudget: SongUrlRetryBudget = SongUrlRetryBudget()
     ): SongUrlResult {
         val serverSong = song.isServerSong()
@@ -87,54 +88,18 @@ internal class SongUrlResolver(
         )
         val shouldDeferNeteaseAlternateSources = defersNeteaseAlternateSources()
         if (LocalSongSupport.isLocalSong(song, engine.application)) {
-            val sourceContext = LocalPlaybackMediaResolver.sourceContext(song, engine.application)
-            val rawLocalReference = sourceContext?.reference
-            val localResolution = localPlayback.resolvePermittedLocalPlaybackWithRetry(
+            return resolveLocalSongPlayback(
                 song = song,
-                sourceContext = sourceContext
+                forceRefresh = forceRefresh,
+                youtubeRecoveryStrategy = youtubeRecoveryStrategy,
+                sideEffects = sideEffects,
+                allowGenericPrefetchCache = allowGenericPrefetchCache,
+                playbackRequestTokenOverride = playbackRequestTokenOverride,
+                deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
+                shouldApplyCacheMutation = shouldApplyCacheMutation,
+                isPrefetch = isPrefetch,
+                retryBudget = retryBudget
             )
-            logLocalPlaybackResolution(
-                song, playbackRequestTokenOverride ?: playbackAttempt.requestToken, rawLocalReference, localResolution
-            )
-            if (localResolution is LocalPlaybackReferenceResolution.Playable) {
-                val localMediaUri = localResolution.reference
-                val playbackAudioInfo = localMediaUri.toLocalPlaybackUri()
-                    ?.let { buildLocalPlaybackAudioInfo(it, engine.application) }
-                    ?: buildLocalPlaybackAudioInfo(song, engine.application)
-                bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
-                return SongUrlResult.Success(
-                    url = LocalPlaybackMediaResolver.playableUrl(localMediaUri) ?: localMediaUri,
-                    audioInfo = playbackAudioInfo
-                )
-            }
-            if (localResolution is LocalPlaybackReferenceResolution.Missing || localResolution.isPermissionLost()) {
-                recoverNeteaseSourceAfterMissingLocal(song, rawLocalReference, sourceContext)?.let { recoveredSong ->
-                    NPLogger.w(
-                        "NERI-PlayerManager",
-                        "Downloaded reference is not playable (${localResolution.javaClass.simpleName}), retry as Netease: " +
-                            "id=${song.id}, song=${song.name}, stale=${playbackLogReference(rawLocalReference)}"
-                    )
-                    storagePermissionEvents.reportLocalPermissionLostFallback(localResolution, rawLocalReference, sideEffects)
-                    return resolveSongUrl(
-                        song = recoveredSong,
-                        forceRefresh = forceRefresh,
-                        youtubeRecoveryStrategy = youtubeRecoveryStrategy,
-                        sideEffects = sideEffects,
-                        allowGenericPrefetchCache = allowGenericPrefetchCache,
-                        playbackRequestTokenOverride = playbackRequestTokenOverride,
-                        deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
-                        shouldApplyCacheMutation = shouldApplyCacheMutation,
-                        retryBudget = retryBudget
-                    )
-                }
-            } else {
-                NPLogger.w(
-                    "NERI-PlayerManager",
-                    "Local reference is temporarily unavailable; remote fallback is blocked: " +
-                        "id=${song.id}, song=${song.name}; see LocalPlaybackTrace for storage evidence"
-                )
-            }
-            return storagePermissionEvents.reportLocalPlaybackFailure(song, localResolution, rawLocalReference, sideEffects)
         }
 
         val localResult = localPlayback.checkLocalCache(song, sideEffects)
@@ -175,11 +140,75 @@ internal class SongUrlResolver(
             shouldApplyCacheMutation = shouldApplyCacheMutation,
             preferYouTubeM4a = preferYouTubeM4a,
             requireYouTubeDirect = requireYouTubeDirect,
+            isPrefetch = isPrefetch,
             initialListenTogetherFallback = initialListenTogetherFallback,
             suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
             shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
             retryBudget = retryBudget
         )
+    }
+
+    private suspend fun resolveLocalSongPlayback(
+        song: SongItem,
+        forceRefresh: Boolean,
+        youtubeRecoveryStrategy: YouTubePlaybackRecoveryStrategy?,
+        sideEffects: RefreshResolverSideEffects,
+        allowGenericPrefetchCache: Boolean,
+        playbackRequestTokenOverride: Long?,
+        deferNeteaseAutoBiliAlternates: Boolean,
+        shouldApplyCacheMutation: () -> Boolean,
+        isPrefetch: Boolean,
+        retryBudget: SongUrlRetryBudget
+    ): SongUrlResult {
+        val sourceContext = LocalPlaybackMediaResolver.sourceContext(song, engine.application)
+        val rawLocalReference = sourceContext?.reference
+        val localResolution = localPlayback.resolvePermittedLocalPlaybackWithRetry(
+            song = song,
+            sourceContext = sourceContext
+        )
+        logLocalPlaybackResolution(
+            song, playbackRequestTokenOverride ?: playbackAttempt.requestToken, rawLocalReference, localResolution
+        )
+        if (localResolution is LocalPlaybackReferenceResolution.Playable) {
+            val localMediaUri = localResolution.reference
+            val playbackAudioInfo = localMediaUri.toLocalPlaybackUri()
+                ?.let { buildLocalPlaybackAudioInfo(it, engine.application) }
+                ?: buildLocalPlaybackAudioInfo(song, engine.application)
+            bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
+            return SongUrlResult.Success(
+                url = LocalPlaybackMediaResolver.playableUrl(localMediaUri) ?: localMediaUri,
+                audioInfo = playbackAudioInfo
+            )
+        }
+        if (localResolution is LocalPlaybackReferenceResolution.Missing || localResolution.isPermissionLost()) {
+            recoverNeteaseSourceAfterMissingLocal(song, rawLocalReference, sourceContext)?.let { recoveredSong ->
+                NPLogger.w(
+                    "NERI-PlayerManager",
+                    "Downloaded reference is not playable (${localResolution.javaClass.simpleName}), retry as Netease: " +
+                        "id=${song.id}, song=${song.name}, stale=${playbackLogReference(rawLocalReference)}"
+                )
+                storagePermissionEvents.reportLocalPermissionLostFallback(localResolution, rawLocalReference, sideEffects)
+                return resolveSongUrl(
+                    song = recoveredSong,
+                    forceRefresh = forceRefresh,
+                    youtubeRecoveryStrategy = youtubeRecoveryStrategy,
+                    sideEffects = sideEffects,
+                    allowGenericPrefetchCache = allowGenericPrefetchCache,
+                    playbackRequestTokenOverride = playbackRequestTokenOverride,
+                    deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
+                    shouldApplyCacheMutation = shouldApplyCacheMutation,
+                    isPrefetch = isPrefetch,
+                    retryBudget = retryBudget
+                )
+            }
+        } else {
+            NPLogger.w(
+                "NERI-PlayerManager",
+                "Local reference is temporarily unavailable; remote fallback is blocked: " +
+                    "id=${song.id}, song=${song.name}; see LocalPlaybackTrace for storage evidence"
+            )
+        }
+        return storagePermissionEvents.reportLocalPlaybackFailure(song, localResolution, rawLocalReference, sideEffects)
     }
 
     /**
@@ -210,6 +239,7 @@ internal class SongUrlResolver(
         shouldApplyCacheMutation: () -> Boolean,
         preferYouTubeM4a: Boolean,
         requireYouTubeDirect: Boolean,
+        isPrefetch: Boolean,
         initialListenTogetherFallback: SongUrlResult.Success?,
         suppressListenTogetherResolverErrors: Boolean,
         shouldDeferNeteaseAlternateSources: Boolean,
@@ -288,6 +318,7 @@ internal class SongUrlResolver(
             deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
             preferYouTubeM4a = preferYouTubeM4a,
             requireYouTubeDirect = requireYouTubeDirect,
+            isPrefetch = isPrefetch,
             initialListenTogetherFallback = initialListenTogetherFallback,
             suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
             shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
@@ -307,6 +338,7 @@ internal class SongUrlResolver(
         deferNeteaseAutoBiliAlternates: Boolean,
         preferYouTubeM4a: Boolean,
         requireYouTubeDirect: Boolean,
+        isPrefetch: Boolean,
         initialListenTogetherFallback: SongUrlResult.Success?,
         suppressListenTogetherResolverErrors: Boolean,
         shouldDeferNeteaseAlternateSources: Boolean,
@@ -363,6 +395,7 @@ internal class SongUrlResolver(
                     allowLocalFallback = !shouldDeferNeteaseAlternateSources,
                     allowAutoBiliFallback = !shouldDeferNeteaseAlternateSources,
                     deferAutoBiliAlternates = deferNeteaseAutoBiliAlternates && !listenTogetherGate.isActive(),
+                    isPrefetch = isPrefetch,
                     retryFollows = { kind -> retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1) }
                 )
             }

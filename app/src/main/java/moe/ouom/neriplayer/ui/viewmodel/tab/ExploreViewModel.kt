@@ -23,13 +23,12 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
  * Created: 2025/8/11
  */
 
-import android.content.Context
+import android.app.Application
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import moe.ouom.neriplayer.core.player.persistence.toSongItem
-import android.app.Application
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -45,25 +44,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
-import moe.ouom.neriplayer.data.model.bilibili.search.SearchVideoItem
-import moe.ouom.neriplayer.data.model.bilibili.search.SearchVideoPage
-import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoPage
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliPartSong
-import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
-import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
+import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.ui.viewmodel.artist.toCreatorPlaylist
-import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchFilter
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchCursor
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchPage
-import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResult
-import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResultType
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager.biliClient
 import moe.ouom.neriplayer.core.player.PlayerManager.neteaseClient
-import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
-import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
@@ -71,11 +61,6 @@ import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongDetail
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
-import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
-import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
-import moe.ouom.neriplayer.platform.youtube.api.transport.youtubeMusicThumbnailUrl
-import moe.ouom.neriplayer.common.search.SearchTextMatcher
-import moe.ouom.neriplayer.util.search.searchValues
 import org.json.JSONObject
 
 private const val TAG = "NERI-ExploreVM"
@@ -114,280 +99,29 @@ val TAG_TO_API_CATEGORY = mapOf(
     "tag_light_music" to "轻音乐"
 )
 
-/** 定义搜索源 */
-enum class SearchSource {
-    YOUTUBE_MUSIC,
-    NETEASE,
-    BILIBILI,
-    MUSIC_SERVER,
-    LINK_RECOGNITION
-}
-
-/**
- * 探索页搜索类型标签的统一槽位
- * 各平台的类型枚举都按这里的先后声明, 平台没有的槽位直接跳过,
- * 这样切换平台时同一种类型始终排在相同的相对位置
- */
-enum class ExploreSearchTypeSlot {
-    SONG,
-    VIDEO,
-    AUTHOR,
-    ALBUM,
-    PLAYLIST,
-    COMMUNITY_PLAYLIST
-}
-
-enum class NeteaseExploreSearchType(val apiType: Int, val slot: ExploreSearchTypeSlot) {
-    SONG(apiType = 1, slot = ExploreSearchTypeSlot.SONG),
-    ARTIST(apiType = 100, slot = ExploreSearchTypeSlot.AUTHOR),
-    PLAYLIST(apiType = 1000, slot = ExploreSearchTypeSlot.PLAYLIST)
-}
-
-enum class BilibiliExploreSearchType(val slot: ExploreSearchTypeSlot) {
-    SONG(ExploreSearchTypeSlot.SONG),
-    VIDEO(ExploreSearchTypeSlot.VIDEO),
-    CREATOR(ExploreSearchTypeSlot.AUTHOR)
-}
-
-enum class YouTubeExploreSearchType(
-    val filter: YouTubeMusicSearchFilter?,
-    val slot: ExploreSearchTypeSlot
-) {
-    SONG(YouTubeMusicSearchFilter.Song, ExploreSearchTypeSlot.SONG),
-    VIDEO(YouTubeMusicSearchFilter.Video, ExploreSearchTypeSlot.VIDEO),
-    CREATOR(null, ExploreSearchTypeSlot.AUTHOR),
-    ALBUM(YouTubeMusicSearchFilter.Album, ExploreSearchTypeSlot.ALBUM),
-    FEATURED_PLAYLIST(YouTubeMusicSearchFilter.FeaturedPlaylist, ExploreSearchTypeSlot.PLAYLIST),
-    COMMUNITY_PLAYLIST(YouTubeMusicSearchFilter.CommunityPlaylist, ExploreSearchTypeSlot.COMMUNITY_PLAYLIST)
-}
-
-data class NeteaseSearchArtistResult(
-    val artist: NeteaseArtistSummary,
-    val picUrl: String?,
-    val musicSize: Int,
-    val albumSize: Int
-)
-
-sealed class ExploreSearchResult {
-    abstract val stableKey: String
-
-    data class Song(val song: SongItem) : ExploreSearchResult() {
-        override val stableKey: String = listOfNotNull(
-            "song",
-            song.channelId,
-            song.audioId,
-            song.subAudioId,
-            song.mediaUri,
-            song.id.toString()
-        ).joinToString("|")
-    }
-
-    data class Playlist(val playlist: PlaylistSummary) : ExploreSearchResult() {
-        override val stableKey: String = "netease|playlist|${playlist.id}"
-    }
-
-    data class YouTubePlaylist(val playlist: YouTubeMusicPlaylist) : ExploreSearchResult() {
-        override val stableKey: String = "youtubeMusic|playlist|${playlist.playlistId.ifBlank { playlist.browseId }}"
-    }
-
-    data class BilibiliPlaylist(val playlist: BiliPlaylist) : ExploreSearchResult() {
-        override val stableKey: String =
-            "bilibili|playlist|${playlist.kind}|${playlist.mediaId}|${playlist.mid}"
-    }
-
-    data class BilibiliCreator(val creator: BiliUploaderSummary) : ExploreSearchResult() {
-        override val stableKey: String = "bilibili|creator|${creator.mid}"
-    }
-
-    data class Artist(val result: NeteaseSearchArtistResult) : ExploreSearchResult() {
-        override val stableKey: String = "netease|artist|${result.artist.id}"
-    }
-
-    data class YouTubeCreator(val creator: YouTubeMusicCreatorSummary) : ExploreSearchResult() {
-        override val stableKey: String = "youtubeMusic|creator|${creator.browseId}"
-    }
-
-    data class Notice(
-        val title: String,
-        val message: String
-    ) : ExploreSearchResult() {
-        override val stableKey: String = "notice|$title|$message"
-    }
-}
-
-data class ExploreUiState(
-    val loading: Boolean = false,
-    val error: UiText? = null,
-    val playlists: List<PlaylistSummary> = emptyList(),
-    val selectedTag: String = "tag_all",  // String resource key
-    val searching: Boolean = false,
-    val searchError: UiText? = null,
-    val searchResults: List<SongItem> = emptyList(),
-    val searchItems: List<ExploreSearchResult> = emptyList(),
-    val searchHasMore: Boolean = false,
-    val searchLoadingMore: Boolean = false,
-    val searchLoadMoreError: UiText? = null,
-    val searchPage: Int = 0,
-    val searchKeyword: String = "",
-    val searchDisplayQuery: String = "",
-    val selectedSearchSource: SearchSource = SearchSource.NETEASE,
-    // 首个浏览默认来源应用前, selectedSearchSource 只是构造时的临时值, 国际版随后会切走
-    val browseSourceSettled: Boolean = false,
-    val selectedNeteaseSearchType: NeteaseExploreSearchType = NeteaseExploreSearchType.SONG,
-    val selectedBilibiliSearchType: BilibiliExploreSearchType = BilibiliExploreSearchType.SONG,
-    val selectedYouTubeMusicSearchType: YouTubeExploreSearchType = YouTubeExploreSearchType.SONG,
-    val isNeteaseLoggedIn: Boolean = false,
-    val ytMusicPlaylists: List<YouTubeMusicPlaylist> = emptyList(),
-    val ytMusicPlaylistsLoading: Boolean = false,
-    val ytMusicPlaylistsError: UiText? = null
-)
-
-internal fun isNeteaseExploreSearchAvailable(authState: SavedCookieAuthState): Boolean {
-    return authState != SavedCookieAuthState.Missing
-}
-
-internal fun ExploreUiState.withNeteaseAuthRequired(error: UiText): ExploreUiState = copy(
-    searching = false,
-    searchError = error,
-    searchResults = emptyList(),
-    searchItems = emptyList(),
-    searchHasMore = false,
-    searchLoadingMore = false,
-    searchLoadMoreError = null,
-    searchPage = 0
-)
-
-internal fun ExploreUiState.withYouTubeDisabled(): ExploreUiState {
-    val searchState = if (selectedSearchSource == SearchSource.YOUTUBE_MUSIC) {
-        copy(
-            selectedSearchSource = SearchSource.NETEASE,
-            searching = false,
-            searchResults = emptyList(),
-            searchItems = emptyList(),
-            searchHasMore = false,
-            searchLoadingMore = false,
-            searchLoadMoreError = null,
-            searchPage = 0,
-            searchKeyword = "",
-            searchDisplayQuery = "",
-            searchError = null
-        )
-    } else {
-        this
-    }
-    return searchState.copy(
-        ytMusicPlaylists = emptyList(),
-        ytMusicPlaylistsLoading = false,
-        ytMusicPlaylistsError = null
-    )
-}
-
-internal fun rankExploreSongSearchResults(
-    query: String,
-    songs: List<SongItem>
-): List<SongItem> {
-    val normalizedQuery = query.trim()
-    if (normalizedQuery.isBlank() || songs.size <= 1) return songs
-
-    val scoredSongs = songs.mapIndexed { index, song ->
-        RankedSongSearchResult(
-            song = song,
-            index = index,
-            score = SearchTextMatcher.score(normalizedQuery, song.searchTokens())
-        )
-    }
-    val matchedSongs = scoredSongs.filter { it.score != null }
-    if (matchedSongs.isEmpty()) return songs
-
-    return matchedSongs
-        .sortedWith(
-            compareBy<RankedSongSearchResult> { it.score ?: Int.MAX_VALUE }
-                .thenBy { it.index }
-        )
-        .map { it.song } +
-        scoredSongs
-            .filter { it.score == null }
-            .map { it.song }
-}
-
-private data class RankedSongSearchResult(
-    val song: SongItem,
-    val index: Int,
-    val score: Int?
-)
-
-private fun SongItem.searchTokens(): List<Any?> {
-    return searchValues()
-}
-
-internal fun mergeExploreSearchResults(
-    existing: List<ExploreSearchResult>,
-    incoming: List<ExploreSearchResult>
-): List<ExploreSearchResult> {
-    if (existing.isEmpty()) return incoming.distinctBy { it.stableKey }
-    if (incoming.isEmpty()) return existing
-
-    val seen = existing.mapTo(mutableSetOf()) { it.stableKey }
-    val merged = ArrayList<ExploreSearchResult>(existing.size + incoming.size)
-    merged += existing
-    incoming.forEach { item ->
-        if (seen.add(item.stableKey)) {
-            merged += item
-        }
-    }
-    return merged
-}
-
-internal fun searchSongItems(items: List<ExploreSearchResult>): List<SongItem> {
-    return items.mapNotNull { (it as? ExploreSearchResult.Song)?.song }
-}
-
-internal fun hasMoreExploreSearchResults(
-    totalCount: Int?,
-    loadedCount: Int,
-    pageItemCount: Int,
-    pageSize: Int
-): Boolean {
-    return if (totalCount != null) {
-        loadedCount < totalCount
-    } else {
-        pageItemCount >= pageSize
-    }
-}
-
-internal fun shouldLoadExploreSearchMore(
-    resultCount: Int,
-    lastVisibleItemIndex: Int?,
-    hasMore: Boolean,
-    searching: Boolean,
-    loadingMore: Boolean,
-    loadMoreFailed: Boolean = false,
-    prefetchDistance: Int = 6
-): Boolean {
-    if (!hasMore || searching || loadingMore || loadMoreFailed || resultCount <= 0) return false
-    val lastVisible = lastVisibleItemIndex ?: return false
-    return lastVisible >= resultCount - prefetchDistance
-}
-
-internal data class ExploreSearchFetchResult(
-    val items: List<ExploreSearchResult>,
-    val page: Int,
-    val hasMore: Boolean,
-    val nextYouTubeCursor: YouTubeMusicSearchCursor? = null
-) {
-    val songs: List<SongItem> = searchSongItems(items)
-}
-
 class ExploreViewModel @JvmOverloads constructor(
     application: Application,
     neteaseCookieRepository: () -> NeteaseCookieRepository = { AppContainer.neteaseCookieRepo },
     youtubeEnabledFlow: () -> Flow<Boolean> = { AppContainer.settingsRepo.youtubeEnabledFlow },
-    private val highQualityClient: () -> NeteaseClient = { neteaseClient }
+    private val highQualityClient: () -> NeteaseClient = { neteaseClient },
+    private val biliCookieRepository: () -> BiliCookieRepository? = {
+        runCatching { AppContainer.biliCookieRepo }.getOrNull()
+    },
+    private val biliExploreClient: () -> BiliClient = { biliClient }
 ) : AndroidViewModel(application) {
     private val baseApplication = application
     private val app: Context get() = LanguageManager.applyLanguage(baseApplication)
     private val neteaseRepo = neteaseCookieRepository()
     private var highQualityLoadJob: Job? = null
+    private var neteaseExploreJob: Job? = null
+    private var neteaseExploreLoadMoreJob: Job? = null
+    private var neteaseExploreRequestVersion = 0L
+    private var neteaseExploreActive = false
+    private var neteaseExploreLastCookies: Map<String, String>? = null
+    private var biliExploreJob: Job? = null
+    private var biliExploreLoadMoreJob: Job? = null
+    private var biliExploreRequestVersion = 0L
+    private var biliExploreInitialized = false
 
     @VisibleForTesting
     internal fun highQualityLoadJobForTest(): Job? = highQualityLoadJob
@@ -425,11 +159,40 @@ class ExploreViewModel @JvmOverloads constructor(
             neteaseRepo.cookieFlow.drop(1).collect {
                 if (_uiState.value.selectedSearchSource != SearchSource.NETEASE) {
                     highQualityLoadJob?.cancel()
-                    _uiState.value = _uiState.value.copy(playlists = emptyList(), loading = false)
+                    neteaseExploreJob?.cancel()
+                    neteaseExploreLoadMoreJob?.cancel()
+                    _uiState.value = _uiState.value.copy(
+                        playlists = emptyList(),
+                        loading = false,
+                        neteaseBrowseInitialized = false,
+                        neteaseExplorePlaylists = emptyList(),
+                        neteaseExploreLoading = false,
+                        neteaseExploreRefreshing = false,
+                        neteaseExploreLoadingMore = false,
+                        neteaseExploreLoginRequired = false
+                    )
                     return@collect
                 }
-                NPLogger.d(TAG, "cookieFlow updated, reload high quality playlists tag=${_uiState.value.selectedTag}")
-                loadHighQuality()
+                if (neteaseExploreActive) {
+                    NPLogger.d(TAG, "cookieFlow updated, reload netease explore section=${_uiState.value.neteaseSelectedSection}")
+                    loadNeteaseExplore(force = true)
+                } else {
+                    NPLogger.d(TAG, "cookieFlow updated, reload high quality playlists tag=${_uiState.value.selectedTag}")
+                    loadHighQuality()
+                }
+            }
+        }
+        biliCookieRepository()?.let { biliRepo ->
+            viewModelScope.launch {
+                biliRepo.cookieFlow.drop(1).collect {
+                    if (biliExploreInitialized && _uiState.value.selectedSearchSource == SearchSource.BILIBILI) {
+                        loadBiliExplore(
+                            tagKey = _uiState.value.biliSelectedTag,
+                            sectionKey = _uiState.value.biliSelectedSection,
+                            force = true
+                        )
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -1439,188 +1202,470 @@ class ExploreViewModel @JvmOverloads constructor(
             SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, fallback)
         }
     }
-}
 
-internal fun parseExploreHighQualityPlaylists(raw: String): List<PlaylistSummary> {
-    val result = mutableListOf<PlaylistSummary>()
-    val root = JSONObject(raw)
-    val code = root.optInt("code", -1)
-    if (code != 200) {
-        NPLogger.w(TAG, "parsePlaylists unexpected code=$code")
-        return emptyList()
+    /** 切换网易云探索一级栏目（「歌单」 / 「歌曲」排行榜） */
+    fun setNeteaseExploreSection(sectionKey: String) {
+        val target = NeteaseExploreSection.fromKey(sectionKey)
+        val current = _uiState.value
+        val hasCached = when (target) {
+            NeteaseExploreSection.PLAYLISTS ->
+                current.neteaseExplorePlaylists.isNotEmpty() || current.neteaseExploreLoginRequired
+            NeteaseExploreSection.SONGS -> current.neteaseToplistGroups.isNotEmpty()
+        }
+        if (current.neteaseSelectedSection == target.key && (hasCached || current.neteaseExploreLoading)) {
+            return
+        }
+        if (hasCached) {
+            neteaseExploreJob?.cancel()
+            neteaseExploreLoadMoreJob?.cancel()
+            _uiState.value = current.copy(
+                neteaseSelectedSection = target.key,
+                neteaseExploreLoading = false,
+                neteaseExploreRefreshing = false,
+                neteaseExploreLoadingMore = false,
+                neteaseExploreError = null
+            )
+            return
+        }
+        loadNeteaseExplore(sectionKey = target.key, force = true)
     }
-    val arr = root.optJSONArray("playlists") ?: return emptyList()
-    for (i in 0 until arr.length()) {
-        val obj = arr.optJSONObject(i) ?: continue
-        result.add(PlaylistSummary(
-            id = obj.optLong("id"),
-            name = obj.optString("name"),
-            picUrl = obj.optString("coverImgUrl").replace("http://", "https://"),
-            playCount = obj.optLong("playCount"),
-            trackCount = obj.optInt("trackCount")
-        ))
-    }
-    return result
-}
 
-internal fun parseLinkedNeteaseArtist(
-    raw: String,
-    fallbackId: Long,
-    fallbackName: String
-): NeteaseSearchArtistResult {
-    val root = JSONObject(raw)
-    val artist = root.optJSONObject("data")?.optJSONObject("artist")
-        ?: root.optJSONObject("artist")
-    if (artist == null) {
-        return NeteaseSearchArtistResult(
-            artist = NeteaseArtistSummary(id = fallbackId, name = fallbackName),
-            picUrl = null,
-            musicSize = 0,
-            albumSize = 0
+    /** 选择网易云歌单二级标签 */
+    fun selectNeteasePlaylistTag(tagKey: String) {
+        val target = NeteaseExplorePlaylistTag.fromKey(tagKey)
+        val current = _uiState.value
+        if (
+            current.neteaseSelectedSection == NeteaseExploreSection.PLAYLISTS.key &&
+            current.neteaseSelectedPlaylistTag == target.key &&
+            current.neteaseExploreLoading &&
+            !current.neteaseExploreRefreshing
+        ) {
+            return
+        }
+        loadNeteaseExplore(
+            sectionKey = NeteaseExploreSection.PLAYLISTS.key,
+            playlistTagKey = target.key,
+            force = true
         )
     }
-    return NeteaseSearchArtistResult(
-        artist = NeteaseArtistSummary(
-            id = artist.optLong("id", fallbackId),
-            name = artist.optString("name", fallbackName).ifBlank { fallbackName }
-        ),
-        picUrl = artist.linkedNeteaseArtistPicUrl(),
-        musicSize = artist.optInt("musicSize", 0),
-        albumSize = artist.optInt("albumSize", 0)
-    )
-}
 
-private fun JSONObject.linkedNeteaseArtistPicUrl(): String? {
-    return optString("cover", "")
-        .ifBlank { optString("picUrl", "") }
-        .ifBlank { optString("avatar", "") }
-        .ifBlank { optString("img1v1Url", "") }
-        .replaceFirst("http://", "https://")
-        .takeIf { it.isNotBlank() }
-}
+    /** 选择网易云排行榜分类标签 */
+    fun selectNeteaseToplistGroup(groupName: String) {
+        val current = _uiState.value
+        val resolved = resolveSelectedNeteaseToplistGroup(current.neteaseToplistGroups, groupName)
+        if (resolved == current.neteaseSelectedToplistGroup && current.neteaseSelectedSection == NeteaseExploreSection.SONGS.key) {
+            return
+        }
+        _uiState.value = current.copy(
+            neteaseSelectedSection = NeteaseExploreSection.SONGS.key,
+            neteaseSelectedToplistGroup = resolved
+        )
+    }
 
-internal suspend fun BiliClient.fetchExplorePage(
-    keyword: String,
-    matchQuery: String,
-    page: Int,
-    type: BilibiliExploreSearchType
-): ExploreSearchFetchResult {
-    return when (type) {
-        BilibiliExploreSearchType.SONG -> searchMusicVideos(keyword, page).toExplorePage(matchQuery)
-        BilibiliExploreSearchType.VIDEO -> searchVideos(keyword, page).toExplorePage()
-        BilibiliExploreSearchType.CREATOR -> {
-            val results = searchUploaders(keyword, page)
-            val items = results.items.distinctBy { it.mid }.map {
-                ExploreSearchResult.BilibiliCreator(BiliUploaderSummary(it.mid, it.name, it.faceUrl))
-            }
-            ExploreSearchFetchResult(
-                items = items,
-                page = results.page,
-                hasMore = results.page < results.numPages && items.isNotEmpty()
+    fun refreshNeteaseExplore() = loadNeteaseExplore(isRefresh = true, force = true)
+
+    fun loadNeteaseExplore(
+        sectionKey: String? = null,
+        playlistTagKey: String? = null,
+        force: Boolean = false,
+        isRefresh: Boolean = false
+    ) {
+        neteaseExploreActive = true
+        val current = _uiState.value
+        val targetSection = NeteaseExploreSection.fromKey(sectionKey ?: current.neteaseSelectedSection)
+        val targetTag = NeteaseExplorePlaylistTag.fromKey(playlistTagKey ?: current.neteaseSelectedPlaylistTag)
+        val cookies = neteaseRepo.getCookiesOnce()
+        val hasLogin = !cookies["MUSIC_U"].isNullOrBlank()
+        if (!force && current.neteaseBrowseInitialized && neteaseExploreLastCookies == cookies) {
+            return
+        }
+        if (
+            !isRefresh &&
+            neteaseExploreJob?.isActive == true &&
+            current.neteaseSelectedSection == targetSection.key &&
+            (targetSection == NeteaseExploreSection.SONGS || current.neteaseSelectedPlaylistTag == targetTag.key) &&
+            neteaseExploreLastCookies == cookies
+        ) {
+            return
+        }
+        neteaseExploreLastCookies = cookies.toMap()
+        val requestVersion = ++neteaseExploreRequestVersion
+        neteaseExploreJob?.cancel()
+        neteaseExploreLoadMoreJob?.cancel()
+        when (targetSection) {
+            NeteaseExploreSection.PLAYLISTS -> launchNeteasePlaylistExploreLoad(
+                targetTag = targetTag,
+                hasLogin = hasLogin,
+                isRefresh = isRefresh,
+                requestVersion = requestVersion
+            )
+            NeteaseExploreSection.SONGS -> launchNeteaseToplistExploreLoad(
+                isRefresh = isRefresh,
+                requestVersion = requestVersion
             )
         }
     }
-}
 
-private fun SearchVideoPage.toExplorePage(rankBy: String? = null): ExploreSearchFetchResult {
-    val songs = items.distinctBy { it.aid }.map { it.toSongItem() }
-    val ordered = if (rankBy == null) songs else rankExploreSongSearchResults(rankBy, songs)
-    return ExploreSearchFetchResult(
-        items = ordered.map(ExploreSearchResult::Song),
-        page = page,
-        hasMore = page < numPages && songs.isNotEmpty()
-    )
-}
-
-/** Bilibili 搜索结果到通用 SongItem 的转换器 */
-private fun SearchVideoItem.toSongItem(): SongItem {
-    return SongItem(
-        id = this.aid, // 使用 avid 作为唯一ID
-        name = this.titlePlain,
-        artist = this.author,
-        album = buildBiliSongAlbum(bvid = this.bvid), // 标记来源
-        albumId = 0L,
-        durationMs = this.durationSec * 1000L,
-        coverUrl = this.coverUrl,
-        channelId = "bilibili",
-        audioId = this.aid.toString()
-    )
-}
-
-private fun VideoBasicInfo.toSongItem(): SongItem {
-    return SongItem(
-        id = aid,
-        name = title,
-        artist = ownerName,
-        album = buildBiliSongAlbum(bvid = bvid),
-        albumId = 0L,
-        durationMs = durationSec * 1000L,
-        coverUrl = coverUrl,
-        channelId = "bilibili",
-        audioId = aid.toString()
-    )
-}
-
-internal fun VideoBasicInfo.toExploreLinkSong(
-    target: ExploreLinkTarget.BiliVideo
-): SongItem {
-    val selectedPage = target.cid
-        ?.let { cid -> pages.firstOrNull { page -> page.cid == cid } }
-        ?: target.page?.let { pageNumber ->
-            pages.firstOrNull { page -> page.page == pageNumber }
-        }
-    return selectedPage?.let { page ->
-        toSongItem().copy(
-            album = buildBiliSongAlbum(cid = page.cid, bvid = bvid),
-            durationMs = page.durationSec * 1_000L,
-            subAudioId = page.cid.toString()
+    private fun launchNeteasePlaylistExploreLoad(
+        targetTag: NeteaseExplorePlaylistTag,
+        hasLogin: Boolean,
+        isRefresh: Boolean,
+        requestVersion: Long
+    ) {
+        val current = _uiState.value
+        val sameContext = current.neteaseSelectedSection == NeteaseExploreSection.PLAYLISTS.key &&
+            current.neteaseSelectedPlaylistTag == targetTag.key
+        val previousPlaylists = current.neteaseExplorePlaylists
+        _uiState.value = current.copy(
+            neteaseBrowseInitialized = true,
+            neteaseSelectedSection = NeteaseExploreSection.PLAYLISTS.key,
+            neteaseSelectedPlaylistTag = targetTag.key,
+            neteaseExplorePlaylists = if (sameContext && isRefresh) previousPlaylists else emptyList(),
+            neteaseExploreLoading = !isRefresh,
+            neteaseExploreRefreshing = isRefresh,
+            neteaseExploreLoadingMore = false,
+            neteaseExploreHasMore = if (sameContext && isRefresh) current.neteaseExploreHasMore else false,
+            neteaseExploreOffset = if (sameContext && isRefresh) current.neteaseExploreOffset else 0,
+            neteaseExploreLastTime = if (sameContext && isRefresh) current.neteaseExploreLastTime else 0L,
+            neteaseExploreLoginRequired = false,
+            neteaseExploreError = null
         )
-    } ?: toSongItem()
-}
-
-internal fun VideoBasicInfo.toExploreLinkCollectionTarget(
-    target: ExploreLinkTarget.BiliVideo
-): ExploreLinkTarget.BiliCollection? {
-    if (!target.isCollectionShare) return null
-    val seasonId = target.seasonId ?: ugcSeason?.id ?: return null
-    val collectionOwnerMid = collectionOwnerMid() ?: return null
-    return ExploreLinkTarget.BiliCollection(
-        ownerMid = collectionOwnerMid,
-        seasonId = seasonId
-    )
-}
-
-private fun VideoBasicInfo.collectionOwnerMid(): Long? {
-    val seasonMid = ugcSeason?.mid ?: 0L
-    return when {
-        seasonMid > 0L -> seasonMid
-        ownerMid > 0L -> ownerMid
-        else -> null
-    }
-}
-
-internal fun YouTubeMusicSearchResult.toSongItem(app: Context): SongItem {
-    val displayArtist = artist.ifBlank { "YouTube" }
-    val displayAlbum = album.ifBlank {
-        when (type) {
-            YouTubeMusicSearchResultType.Song -> app.getString(CoreCommonR.string.youtube_search_type_song)
-            YouTubeMusicSearchResultType.Video -> app.getString(CoreCommonR.string.youtube_search_type_video)
+        neteaseExploreJob = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    loadNeteaseExplorePlaylistPage(
+                        client = highQualityClient(),
+                        tag = targetTag,
+                        hasLogin = hasLogin,
+                        offset = 0,
+                        lastTime = 0L
+                    )
+                }
+                if (requestVersion != neteaseExploreRequestVersion) return@launch
+                if (result.requiresLogin) {
+                    _uiState.value = _uiState.value.copy(
+                        neteaseExplorePlaylists = emptyList(),
+                        neteaseExploreLoading = false,
+                        neteaseExploreRefreshing = false,
+                        neteaseExploreHasMore = false,
+                        neteaseExploreLoginRequired = true,
+                        neteaseExploreError = null
+                    )
+                    return@launch
+                }
+                val unique = mergeUniquePlaylists(emptyList(), result.playlists)
+                _uiState.value = _uiState.value.copy(
+                    neteaseExplorePlaylists = unique,
+                    neteaseExploreLoading = false,
+                    neteaseExploreRefreshing = false,
+                    neteaseExploreLoadingMore = false,
+                    neteaseExploreHasMore = result.hasMore,
+                    neteaseExploreOffset = result.nextOffset,
+                    neteaseExploreLastTime = result.nextLastTime,
+                    neteaseExploreLoginRequired = false,
+                    neteaseExploreError = null
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (requestVersion != neteaseExploreRequestVersion) return@launch
+                NPLogger.e(TAG, "loadNeteasePlaylists failed: tag=${targetTag.key}", e)
+                val keepPrevious = isRefresh && sameContext && previousPlaylists.isNotEmpty()
+                _uiState.value = _uiState.value.copy(
+                    neteaseExplorePlaylists = if (keepPrevious) previousPlaylists else emptyList(),
+                    neteaseExploreLoading = false,
+                    neteaseExploreRefreshing = false,
+                    neteaseExploreLoadingMore = false,
+                    neteaseExploreError = buildHomeErrorText(e)
+                )
+            }
         }
     }
-    return SongItem(
-        youtubeContentLabel = contentLabel,
-        id = stableYouTubeMusicId(videoId),
-        name = title,
-        artist = displayArtist,
-        album = displayAlbum,
-        albumId = stableYouTubeMusicId("$videoId|$displayAlbum"),
-        durationMs = durationMs,
-        coverUrl = coverUrl.ifBlank { youtubeMusicThumbnailUrl(videoId) },
-        mediaUri = buildYouTubeMusicMediaUri(videoId),
-        originalName = title,
-        originalArtist = displayArtist,
-        originalCoverUrl = coverUrl.ifBlank { youtubeMusicThumbnailUrl(videoId) },
-        channelId = "youtubeMusic",
-        audioId = videoId
-    )
+
+    private fun launchNeteaseToplistExploreLoad(
+        isRefresh: Boolean,
+        requestVersion: Long
+    ) {
+        val current = _uiState.value
+        val previousGroups = current.neteaseToplistGroups
+        val fallbackGroupName = app.getString(moe.ouom.neriplayer.R.string.explore_netease_toplist_fallback_group)
+        _uiState.value = current.copy(
+            neteaseBrowseInitialized = true,
+            neteaseSelectedSection = NeteaseExploreSection.SONGS.key,
+            neteaseExploreLoading = !isRefresh,
+            neteaseExploreRefreshing = isRefresh,
+            neteaseExploreLoadingMore = false,
+            neteaseExploreLoginRequired = false,
+            neteaseExploreError = null
+        )
+        neteaseExploreJob = viewModelScope.launch {
+            try {
+                val groups = withContext(Dispatchers.IO) {
+                    loadNeteaseToplistDirectory(
+                        client = highQualityClient(),
+                        fallbackGroupName = fallbackGroupName
+                    )
+                }
+                if (requestVersion != neteaseExploreRequestVersion) return@launch
+                val state = _uiState.value
+                _uiState.value = state.copy(
+                    neteaseToplistGroups = groups,
+                    neteaseSelectedToplistGroup = resolveSelectedNeteaseToplistGroup(
+                        groups = groups,
+                        preferredGroupName = state.neteaseSelectedToplistGroup
+                    ),
+                    neteaseExploreLoading = false,
+                    neteaseExploreRefreshing = false,
+                    neteaseExploreError = null
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (requestVersion != neteaseExploreRequestVersion) return@launch
+                NPLogger.e(TAG, "loadNeteaseToplists failed", e)
+                val keepPrevious = isRefresh && previousGroups.isNotEmpty()
+                _uiState.value = _uiState.value.copy(
+                    neteaseToplistGroups = if (keepPrevious) previousGroups else emptyList(),
+                    neteaseExploreLoading = false,
+                    neteaseExploreRefreshing = false,
+                    neteaseExploreError = buildHomeErrorText(e)
+                )
+            }
+        }
+    }
+
+    fun loadMoreNeteaseExplore() {
+        val current = _uiState.value
+        if (NeteaseExploreSection.fromKey(current.neteaseSelectedSection) != NeteaseExploreSection.PLAYLISTS) {
+            return
+        }
+        val tag = NeteaseExplorePlaylistTag.fromKey(current.neteaseSelectedPlaylistTag)
+        if (!tag.supportsPagination ||
+            !current.neteaseExploreHasMore ||
+            current.neteaseExploreLoading ||
+            current.neteaseExploreRefreshing ||
+            current.neteaseExploreLoadingMore ||
+            neteaseExploreLoadMoreJob?.isActive == true
+        ) {
+            return
+        }
+        if (tag == NeteaseExplorePlaylistTag.HIGH_QUALITY && current.neteaseExploreLastTime <= 0L) {
+            return
+        }
+        val hasLogin = !neteaseRepo.getCookiesOnce()["MUSIC_U"].isNullOrBlank()
+        val requestVersion = neteaseExploreRequestVersion
+        val offset = current.neteaseExploreOffset
+        val lastTime = current.neteaseExploreLastTime
+        _uiState.value = current.copy(neteaseExploreLoadingMore = true)
+        neteaseExploreLoadMoreJob = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    loadNeteaseExplorePlaylistPage(
+                        client = highQualityClient(),
+                        tag = tag,
+                        hasLogin = hasLogin,
+                        offset = offset,
+                        lastTime = lastTime
+                    )
+                }
+                if (requestVersion != neteaseExploreRequestVersion) return@launch
+                val state = _uiState.value
+                val merged = mergeUniquePlaylists(state.neteaseExplorePlaylists, result.playlists)
+                val addedAny = merged.size > state.neteaseExplorePlaylists.size
+                val advancedCursor = if (tag == NeteaseExplorePlaylistTag.HIGH_QUALITY) {
+                    result.nextLastTime > 0L && result.nextLastTime != lastTime
+                } else {
+                    result.nextOffset > offset
+                }
+                _uiState.value = state.copy(
+                    neteaseExplorePlaylists = merged,
+                    neteaseExploreLoadingMore = false,
+                    neteaseExploreHasMore = result.hasMore && addedAny && advancedCursor,
+                    neteaseExploreOffset = result.nextOffset,
+                    neteaseExploreLastTime = if (result.nextLastTime > 0L) result.nextLastTime else state.neteaseExploreLastTime
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                NPLogger.w(TAG, "loadMoreNeteaseExplore failed: tag=${tag.key}", e)
+                if (requestVersion != neteaseExploreRequestVersion) return@launch
+                _uiState.value = _uiState.value.copy(
+                    neteaseExploreLoadingMore = false,
+                    neteaseExploreHasMore = false
+                )
+            }
+        }
+    }
+
+    fun setBiliExploreSection(sectionKey: String) {
+        val targetSection = BiliExploreSection.fromKey(sectionKey)
+        val current = _uiState.value
+        if (current.biliSelectedSection == targetSection.key &&
+            (current.biliVideos.isNotEmpty() || current.biliLoading || current.biliLoginRequired)
+        ) {
+            return
+        }
+        loadBiliExplore(
+            tagKey = current.biliSelectedTag,
+            sectionKey = targetSection.key,
+            force = true
+        )
+    }
+
+    fun loadBiliExplore(
+        tagKey: String? = null,
+        sectionKey: String? = null,
+        force: Boolean = false
+    ) {
+        biliExploreInitialized = true
+        val current = _uiState.value
+        val section = BiliExploreSection.fromKey(sectionKey ?: current.biliSelectedSection)
+        val tag = BiliExploreTag.fromKey(tagKey ?: current.biliSelectedTag)
+        val sameContext = current.biliSelectedSection == section.key && current.biliSelectedTag == tag.key
+        if (!force && sameContext && (current.biliVideos.isNotEmpty() || current.biliLoading || current.biliLoginRequired)) {
+            return
+        }
+        val requestVersion = ++biliExploreRequestVersion
+        biliExploreJob?.cancel()
+        biliExploreLoadMoreJob?.cancel()
+        val isRefresh = force && sameContext && (current.biliVideos.isNotEmpty() || current.biliLoginRequired)
+        _uiState.value = current.copy(
+            biliSelectedSection = section.key,
+            biliSelectedTag = tag.key,
+            biliLoading = !isRefresh,
+            biliRefreshing = isRefresh,
+            biliLoadingMore = false,
+            biliLoginRequired = false,
+            biliError = null
+        )
+        biliExploreJob = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    loadBiliExplorePage(biliExploreClient(), tag, page = 1, section = section, offset = "")
+                }
+                if (requestVersion != biliExploreRequestVersion) return@launch
+                if (result.requiresLogin) {
+                    _uiState.value = _uiState.value.copy(
+                        biliVideos = emptyList(),
+                        biliSongs = emptyList(),
+                        biliLoading = false,
+                        biliRefreshing = false,
+                        biliLoadingMore = false,
+                        biliHasMore = false,
+                        biliPage = 1,
+                        biliDynamicOffset = "",
+                        biliPersonalized = false,
+                        biliLoginRequired = true,
+                        biliError = null
+                    )
+                    return@launch
+                }
+                val keepOldOnEmptyRefresh = isRefresh && result.videos.isEmpty() && _uiState.value.biliVideos.isNotEmpty()
+                _uiState.value = _uiState.value.copy(
+                    biliVideos = if (keepOldOnEmptyRefresh) _uiState.value.biliVideos else result.videos,
+                    biliSongs = if (keepOldOnEmptyRefresh) _uiState.value.biliSongs else result.songs,
+                    biliLoading = false,
+                    biliRefreshing = false,
+                    biliLoadingMore = false,
+                    biliHasMore = result.hasMore,
+                    biliPage = 1,
+                    biliDynamicOffset = result.nextOffset,
+                    biliPersonalized = result.personalized,
+                    biliLoginRequired = false,
+                    biliError = null
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (requestVersion != biliExploreRequestVersion) return@launch
+                NPLogger.e(TAG, "loadBiliExplore failed: section=${section.key}, tag=${tag.key}", e)
+                _uiState.value = _uiState.value.copy(
+                    biliLoading = false,
+                    biliRefreshing = false,
+                    biliLoadingMore = false,
+                    biliError = buildHomeErrorText(e)
+                )
+            }
+        }
+    }
+
+    fun refreshBiliExplore() {
+        val current = _uiState.value
+        loadBiliExplore(
+            tagKey = current.biliSelectedTag,
+            sectionKey = current.biliSelectedSection,
+            force = true
+        )
+    }
+
+    fun loadMoreBiliExplore() {
+        val current = _uiState.value
+        val section = BiliExploreSection.fromKey(current.biliSelectedSection)
+        val tag = BiliExploreTag.fromKey(current.biliSelectedTag)
+        val usesCursor = section == BiliExploreSection.DYNAMIC || tag != BiliExploreTag.RECOMMEND
+        if (current.biliLoginRequired ||
+            !current.biliHasMore ||
+            current.biliLoading ||
+            current.biliLoadingMore ||
+            biliExploreJob?.isActive == true ||
+            biliExploreLoadMoreJob?.isActive == true
+        ) {
+            return
+        }
+        if (usesCursor && current.biliDynamicOffset.isBlank()) {
+            return
+        }
+        val nextPage = current.biliPage + 1
+        val currentOffset = current.biliDynamicOffset
+        val requestVersion = biliExploreRequestVersion
+        _uiState.value = current.copy(biliLoadingMore = true)
+        biliExploreLoadMoreJob = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    loadBiliExplorePage(biliExploreClient(), tag, page = nextPage, section = section, offset = currentOffset)
+                }
+                if (requestVersion != biliExploreRequestVersion) return@launch
+                if (result.requiresLogin) {
+                    _uiState.value = _uiState.value.copy(
+                        biliVideos = emptyList(),
+                        biliSongs = emptyList(),
+                        biliLoading = false,
+                        biliRefreshing = false,
+                        biliLoadingMore = false,
+                        biliHasMore = false,
+                        biliPage = 1,
+                        biliDynamicOffset = "",
+                        biliPersonalized = false,
+                        biliLoginRequired = true
+                    )
+                    return@launch
+                }
+                val state = _uiState.value
+                val mergedVideos = mergeUniqueBiliVideos(state.biliVideos, result.videos)
+                val advancedCursor = !usesCursor ||
+                    (result.nextOffset.isNotBlank() && result.nextOffset != currentOffset)
+                _uiState.value = state.copy(
+                    biliVideos = mergedVideos,
+                    biliSongs = mergedVideos.map { it.toExploreSongItem() },
+                    biliLoadingMore = false,
+                    biliHasMore = result.hasMore &&
+                        mergedVideos.size > state.biliVideos.size &&
+                        advancedCursor,
+                    biliPage = nextPage,
+                    biliDynamicOffset = result.nextOffset,
+                    biliPersonalized = result.personalized,
+                    biliLoginRequired = false
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                NPLogger.w(TAG, "loadMoreBiliExplore failed: section=${section.key}, page=$nextPage", e)
+                if (requestVersion != biliExploreRequestVersion) return@launch
+                _uiState.value = _uiState.value.copy(
+                    biliLoadingMore = false,
+                    biliHasMore = false
+                )
+            }
+        }
+    }
 }

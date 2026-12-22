@@ -45,6 +45,7 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
         PlayerManager.songUrlResolver.resolveSongUrl(
             song = song,
             allowGenericPrefetchCache = false,
+            isPrefetch = true,
             sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),
             shouldApplyCacheMutation = { false },
             retryBudget = retryBudget
@@ -67,6 +68,8 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
         neteaseAccountKey = PlayerManager.neteaseClient.commentCacheSessionKey(),
         alternateSourcesDeferred = PlayerManager.songUrlResolver.defersNeteaseAlternateSources(),
         localFallbackEnabled = isNeteaseLocalFallbackEnabled(),
-        autoBiliSourceEnabled = PlayerManager.neteaseFallbackResolver.isAutoBiliSourceEnabled()
+        autoBiliSourceEnabled = PlayerManager.neteaseFallbackResolver.isAutoBiliSourceEnabled(),
+        neteasePlaybackSource = PlayerManager.playerPreferences.quality.neteasePlaybackSource,
+        gdMusicServiceLine = PlayerManager.playerPreferences.quality.gdMusicServiceLine
     )
 }

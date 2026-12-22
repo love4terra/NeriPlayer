@@ -28,7 +28,6 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
-import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
@@ -63,11 +62,10 @@ class SettingsHomeSectionControlsTest {
 
     @Test
     fun majorSwitchesDispatchToTheirOwnVisibilitySetting() {
-        render(initial.copy(showHomeRadarCard = false, showHomeRecommendedCard = false))
+        render(initial.copy(showHomeRadarCard = false))
         switch(CoreCommonR.string.player_continue).assertIsOn().performClick()
         switch(CoreCommonR.string.settings_home_card_netease_trending).assertIsOn().performClick()
         switch(CoreCommonR.string.settings_home_card_netease_radar).assertIsOff().performClick()
-        switch(CoreCommonR.string.settings_home_card_netease_recommended).assertIsOff().performClick()
         switch(CoreCommonR.string.settings_home_card_bilibili).assertIsOn().performClick()
         composeRule.waitForIdle()
 
@@ -75,7 +73,6 @@ class SettingsHomeSectionControlsTest {
             verify(repository).setHomeCardContinue(false)
             verify(repository).setHomeCardTrending(false)
             verify(repository).setHomeCardRadar(true)
-            verify(repository).setHomeCardRecommended(true)
             verify(repository).setHomeCardBilibili(false)
         }
     }
@@ -92,17 +89,11 @@ class SettingsHomeSectionControlsTest {
         expand(CoreCommonR.string.settings_home_card_netease_radar)
         switch(CoreCommonR.string.home_netease_radar_playlists).assertIsOn().performClick()
         move(CoreCommonR.string.home_netease_radar_playlists, CoreCommonR.string.home_move_up)
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_home_card_netease_radar)).performClick()
-
-        expand(CoreCommonR.string.settings_home_card_netease_recommended)
-        switch(CoreCommonR.string.home_netease_high_quality_playlists).assertIsOn().performClick()
-        move(CoreCommonR.string.home_netease_daily_playlists, CoreCommonR.string.home_move_up)
         composeRule.waitForIdle()
 
         runBlocking {
             verify(repository).setHomeTrendingSubSectionVisible(HomeTrendingSubSectionIds.TOP_HOT, true)
             verify(repository).setHomeRadarSubSectionVisible(HomeRadarSubSectionIds.RADAR_PLAYLISTS, false)
-            verify(repository).setHomeRecommendedSubSectionVisible(HomeRecommendedSubSectionIds.HIGH_QUALITY, false)
             verify(repository).setHomeTrendingOrder(
                 listOf(HomeTrendingSubSectionIds.PERSONALIZED_NEW_SONGS, HomeTrendingSubSectionIds.TOP_SOARING) +
                     HomeTrendingSubSectionIds.DEFAULT_ORDER.drop(2)
@@ -110,10 +101,6 @@ class SettingsHomeSectionControlsTest {
             verify(repository).setHomeRadarOrder(
                 HomeRadarSubSectionIds.DEFAULT_ORDER.take(2) +
                     listOf(HomeRadarSubSectionIds.RADAR_PLAYLISTS, HomeRadarSubSectionIds.PERSONAL_RADAR)
-            )
-            verify(repository).setHomeRecommendedOrder(
-                listOf(HomeRecommendedSubSectionIds.DAILY_RESOURCE, HomeRecommendedSubSectionIds.PERSONALIZED) +
-                    HomeRecommendedSubSectionIds.DEFAULT_ORDER.drop(2)
             )
         }
     }

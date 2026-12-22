@@ -20,6 +20,8 @@ import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
+import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePreference
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.server.isServerSong
 
@@ -55,7 +57,9 @@ internal data class PrefetchRefusalContext(
     val neteaseAccountKey: String?,
     val alternateSourcesDeferred: Boolean,
     val localFallbackEnabled: Boolean,
-    val autoBiliSourceEnabled: Boolean
+    val autoBiliSourceEnabled: Boolean,
+    val neteasePlaybackSource: NeteaseAudioSourcePreference = NeteaseAudioSourcePreference.GD_MUSIC_FIRST,
+    val gdMusicServiceLine: GdMusicServiceLine = GdMusicServiceLine.DEVELOPER_API
 )
 
 /**

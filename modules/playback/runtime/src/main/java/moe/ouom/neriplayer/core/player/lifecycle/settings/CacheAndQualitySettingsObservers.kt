@@ -143,5 +143,27 @@ internal class CacheAndQualitySettingsObservers(
                 }
             }
         }
+        session.ioScope.launch {
+            settingsRepo().neteasePlaybackSourceFlow.collect { source ->
+                val previous = playerPreferences.updateQuality { it.copy(neteasePlaybackSource = source) }
+                if (previous.neteasePlaybackSource != source) {
+                    session.playbackQualityOwner.scheduleRefresh(
+                        source = PlaybackAudioSource.NETEASE,
+                        reason = "netease_playback_source_changed"
+                    )
+                }
+            }
+        }
+        session.ioScope.launch {
+            settingsRepo().gdMusicServiceLineFlow.collect { line ->
+                val previous = playerPreferences.updateQuality { it.copy(gdMusicServiceLine = line) }
+                if (previous.gdMusicServiceLine != line) {
+                    session.playbackQualityOwner.scheduleRefresh(
+                        source = PlaybackAudioSource.NETEASE,
+                        reason = "gd_music_service_line_changed"
+                    )
+                }
+            }
+        }
     }
 }

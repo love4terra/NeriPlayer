@@ -35,7 +35,6 @@ object HomeMajorSectionIds {
         CONTINUE,
         RADAR,
         TRENDING,
-        RECOMMENDED,
         BILIBILI
     )
 }

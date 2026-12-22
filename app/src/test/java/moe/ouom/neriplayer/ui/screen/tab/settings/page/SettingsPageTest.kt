@@ -198,9 +198,25 @@ class SettingsPageTest {
         val localSourceFallback = AutoSettingsMetadata.settings.first {
             it.keyName == "netease_local_source_fallback"
         }
+        val playbackSource = AutoSettingsMetadata.settings.first {
+            it.keyName == "netease_playback_source"
+        }
+        val downloadSource = AutoSettingsMetadata.settings.first {
+            it.keyName == "netease_download_source"
+        }
+        val gdServiceLine = AutoSettingsMetadata.settings.first {
+            it.keyName == "gd_music_service_line"
+        }
 
         assertEquals(SettingsPage.PlaybackSource, autoSourceSwitch.settingsPage())
         assertEquals(SettingsPage.PlaybackSource, localSourceFallback.settingsPage())
+        assertEquals(SettingsPage.PlaybackSource, playbackSource.settingsPage())
+        assertEquals(SettingsPage.PlaybackSource, downloadSource.settingsPage())
+        assertEquals(SettingsPage.PlaybackSource, gdServiceLine.settingsPage())
+        assertTrue(
+            buildSettingsSearchEntries(settingsStringResources())
+                .none { it.targetId == "setting:home_card_recommended" }
+        )
     }
 
     @Test

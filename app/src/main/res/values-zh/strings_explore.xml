@@ -2,6 +2,28 @@
 <resources>
     <!-- Explore & Tags -->
     <string name="explore_bili_desc">在哔哩哔哩搜索歌曲、视频或作者</string>
+    <string name="explore_bili_personalized_hint">首页 · 个人推荐音乐分区</string>
+    <string name="explore_bili_default_hint">首页 · 音乐分区默认推荐</string>
+    <string name="explore_bili_dynamic_hint">首页 · 关注视频动态</string>
+    <string name="explore_bili_dynamic_login_required">登录哔哩哔哩账号后可查看关注 UP 主的视频动态</string>
+    <string name="explore_bili_refresh">刷新 B 站探索内容</string>
+    <string name="explore_netease_refresh">刷新当前列表</string>
+    <string name="explore_netease_daily_login_required">登录网易云账号后可查看每日推荐歌单</string>
+    <string name="explore_netease_toplist_empty">暂无排行榜数据</string>
+    <string name="explore_netease_toplist_fallback_group">全部榜单</string>
+    <string name="netease_section_playlists">歌单</string>
+    <string name="netease_section_songs">歌曲</string>
+    <string name="bili_section_dynamic">动态</string>
+    <string name="bili_section_music">音乐</string>
+    <string name="bili_tag_recommend">推荐</string>
+    <string name="bili_tag_original">原创音乐</string>
+    <string name="bili_tag_cover">翻唱</string>
+    <string name="bili_tag_vocaloid">VOCALOID</string>
+    <string name="bili_tag_perform">演奏</string>
+    <string name="bili_tag_live">音乐现场</string>
+    <string name="bili_tag_mv">MV</string>
+    <string name="bili_tag_general">音乐综合</string>
+    <string name="bili_tag_commentary">乐评盘点</string>
     <string name="explore_offline_disabled">探索需要网络连接，恢复网络后会自动启用。</string>
     <string name="explore_tag_youtube_music">YouTube</string>
     <string name="tag_all">全部</string>

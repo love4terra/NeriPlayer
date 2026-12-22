@@ -131,7 +131,13 @@ fun NeteaseHomeSongListScreen(
         val isFirstLoad = songs.isEmpty()
         if (isFirstLoad) loading = true else refreshing = true
         errorText = null
-        (daily?.load() ?: homeViewModel.fetchFullSongSection(source))
+        val refreshRequested = refreshToken > 0
+        (daily?.load(afresh = refreshRequested)
+            ?: if (refreshRequested) {
+                homeViewModel.fetchFullSongSection(source = source, afreshDailyRecommend = true)
+            } else {
+                homeViewModel.fetchFullSongSection(source)
+            })
             .onSuccess { loaded ->
                 songs = loaded
                 errorText = null

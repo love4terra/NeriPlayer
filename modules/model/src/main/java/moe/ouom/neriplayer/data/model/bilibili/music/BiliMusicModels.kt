@@ -9,7 +9,7 @@ enum class BiliMusicRankType(val listType: Int, val cacheKey: String) {
     /** 热门榜 */
     HOT(1, "hot"),
 
-    /** 原创榜 */
+    /** 综合热门（替代停更的原原创榜槽位，保留缓存键与枚举兼容） */
     ORIGINAL(2, "original");
 
     companion object {
@@ -199,3 +199,11 @@ fun List<BiliMusicRankSong>.toPlayableRankVideoItems(): List<BiliVideoItem> =
 /** 按榜单顺序提取可播放条目，顺序与榜单一致（不可播放的条目被跳过） */
 fun List<BiliMusicHotVideo>.toPlayableHotVideoItems(): List<BiliVideoItem> =
     mapNotNull { it.toPlayableBiliVideoItem() }
+
+/** Bilibili 探索分页视频列表结果（用于动态流与音乐子分区分页） */
+data class BiliPagedVideoList(
+    val videos: List<BiliMusicHotVideo>,
+    val hasMore: Boolean,
+    val nextOffset: String = "",
+    val requiresLogin: Boolean = false
+)

@@ -13,6 +13,8 @@ import moe.ouom.neriplayer.core.player.lyrics.LyricSourceDefaultOffsetsOwner
 import moe.ouom.neriplayer.core.player.playback.PlaybackFadePreferencesOwner
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLinePreferencePolicy
+import moe.ouom.neriplayer.data.model.netease.playback.NeteasePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
@@ -59,7 +61,13 @@ internal class PlayerStartupPreferences(
         playerPreferences.updateQuality {
             it.copy(
                 neteaseAutoSourceSwitchEnabled = initialPlaybackPreferences.neteaseAutoSourceSwitch,
-                neteaseLocalSourceFallbackEnabled = initialPlaybackPreferences.neteaseLocalSourceFallback
+                neteaseLocalSourceFallbackEnabled = initialPlaybackPreferences.neteaseLocalSourceFallback,
+                neteasePlaybackSource = NeteasePlaybackSourcePreferencePolicy.fromStorage(
+                    initialPlaybackPreferences.neteasePlaybackSource
+                ),
+                gdMusicServiceLine = GdMusicServiceLinePreferencePolicy.fromStorage(
+                    initialPlaybackPreferences.gdMusicServiceLine
+                )
             )
         }
         playbackFade.update {

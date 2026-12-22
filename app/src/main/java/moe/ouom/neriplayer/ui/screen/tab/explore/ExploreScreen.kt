@@ -112,9 +112,9 @@ import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -178,7 +178,6 @@ import moe.ouom.neriplayer.data.search.exploreSearchHistoryRecordKeyword
 import moe.ouom.neriplayer.data.search.exploreSearchHistoryForDisplay
 import moe.ouom.neriplayer.data.search.resolveExploreSearchKeyword
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
@@ -546,6 +545,7 @@ fun ExploreScreen(
     val isTabletLayout = windowWidthDp >= 720.dp
     val searchPanelHorizontalPadding = if (isTabletLayout) 28.dp else 16.dp
     val youtubeGridState = rememberLazyGridState()
+    val biliGridState = rememberLazyGridState()
     val tagChipSelectedAlpha = if (backgroundImageUri == null) 1f else 0.86f
     val tagChipUnselectedAlpha = if (backgroundImageUri == null) 1f else 0.74f
     val tagChipBorderAlpha = if (backgroundImageUri == null) 1f else 0.58f
@@ -617,22 +617,15 @@ fun ExploreScreen(
         val state = vm.uiState.value
         when (state.selectedSearchSource) {
             SearchSource.YOUTUBE_MUSIC -> if (state.ytMusicPlaylists.isEmpty() && !state.ytMusicPlaylistsLoading) vm.loadYtMusicPlaylists()
-            SearchSource.NETEASE -> if (state.playlists.isEmpty() && !state.loading) vm.loadHighQuality()
+            SearchSource.NETEASE -> if (!state.neteaseBrowseInitialized && !state.neteaseExploreLoading && !state.neteaseExploreLoginRequired) {
+                vm.loadNeteaseExplore()
+            }
+            SearchSource.BILIBILI -> if (state.biliVideos.isEmpty() && !state.biliLoading && !state.biliLoginRequired) {
+                vm.loadBiliExplore()
+            }
             else -> Unit
         }
     }
-
-    // Tag keys for API calls
-    val tagKeys = listOf(
-        "tag_all", "tag_pop", "tag_soundtrack", "tag_chinese", "tag_nostalgia", "tag_rock", "tag_acg", "tag_western", "tag_fresh", "tag_night", "tag_children", "tag_folk", "tag_japanese", "tag_romantic",
-        "tag_study", "tag_korean", "tag_work", "tag_electronic", "tag_cantonese", "tag_dance", "tag_sad", "tag_game", "tag_afternoon_tea", "tag_healing", "tag_rap", "tag_light_music"
-    )
-
-    // Translated tag labels for display
-    val tagLabels = listOf(
-        stringResource(AppR.string.tag_all), stringResource(AppR.string.tag_pop), stringResource(AppR.string.tag_soundtrack), stringResource(AppR.string.tag_chinese), stringResource(AppR.string.tag_nostalgia), stringResource(AppR.string.tag_rock), stringResource(AppR.string.tag_acg), stringResource(AppR.string.tag_western), stringResource(AppR.string.tag_fresh), stringResource(AppR.string.tag_night), stringResource(AppR.string.tag_children), stringResource(AppR.string.tag_folk), stringResource(AppR.string.tag_japanese), stringResource(AppR.string.tag_romantic),
-        stringResource(AppR.string.tag_study), stringResource(AppR.string.tag_korean), stringResource(AppR.string.tag_work), stringResource(AppR.string.tag_electronic), stringResource(AppR.string.tag_cantonese), stringResource(AppR.string.tag_dance), stringResource(AppR.string.tag_sad), stringResource(AppR.string.tag_game), stringResource(AppR.string.tag_afternoon_tea), stringResource(AppR.string.tag_healing), stringResource(AppR.string.tag_rap), stringResource(AppR.string.tag_light_music)
-    )
 
     var lastRecordedSearchKeyword by remember { mutableStateOf<String?>(null) }
     var pendingSearchHistoryRecord by remember { mutableStateOf<String?>(null) }
@@ -791,6 +784,12 @@ fun ExploreScreen(
                         canScrollBackward = youtubeGridState.canScrollBackward,
                         collapsedFraction = topAppBarState.collapsedFraction
                     )
+                ui.selectedSearchSource == SearchSource.BILIBILI ->
+                    shouldAllowCollapsingTopAppBar(
+                        canScrollForward = biliGridState.canScrollForward,
+                        canScrollBackward = biliGridState.canScrollBackward,
+                        collapsedFraction = topAppBarState.collapsedFraction
+                    )
                 else -> shouldAllowCollapsingTopAppBar(
                     canScrollForward = false,
                     canScrollBackward = false,
@@ -809,6 +808,8 @@ fun ExploreScreen(
                 ui.selectedSearchSource == SearchSource.NETEASE -> gridState.scrollToTopForReselect()
                 ui.selectedSearchSource == SearchSource.YOUTUBE_MUSIC ->
                     youtubeGridState.scrollToTopForReselect()
+                ui.selectedSearchSource == SearchSource.BILIBILI ->
+                    biliGridState.scrollToTopForReselect()
                 else -> Unit
             }
         }
@@ -1183,50 +1184,54 @@ fun ExploreScreen(
                         Box(Modifier.fillMaxSize())
                     }
                 } else {
-                    when (currentSource) {
-                        SearchSource.NETEASE -> {
-                            NeteaseDefaultContent(
-                                gridState = gridState,
-                                browse = ui.neteaseBrowseState(),
-                                tagKeys = tagKeys,
-                                tagLabels = tagLabels,
-                                favoriteKeys = favoriteKeys,
-                                onTagSelected = vm::loadHighQuality,
-                                onPlay = onPlay,
-                                onShowSnackbar = { message ->
-                                    scope.launch { snackbarHostState.showNeriSnackbar(message) }
-                                },
-                                tagChipSelectedAlpha = tagChipSelectedAlpha,
-                                tagChipUnselectedAlpha = tagChipUnselectedAlpha,
-                                tagChipBorderAlpha = tagChipBorderAlpha,
-                                isTabletLayout = isTabletLayout
-                            )
-                        }
-                        SearchSource.BILIBILI -> {
-                            Box(Modifier.fillMaxSize(), Alignment.Center) {
-                                Text(stringResource(AppR.string.explore_bili_desc), style = MaterialTheme.typography.bodyLarge)
+                    ExploreBrowsePageContent(
+                        currentSource = currentSource,
+                        ui = ui,
+                        vm = vm,
+                        gridState = gridState,
+                        biliGridState = biliGridState,
+                        youtubeGridState = youtubeGridState,
+                        favoriteKeys = favoriteKeys,
+                        offlineMode = offlineMode,
+                        isTabletLayout = isTabletLayout,
+                        miniPlayerHeight = miniPlayerHeight,
+                        searchPanelHorizontalPadding = searchPanelHorizontalPadding,
+                        tagChipSelectedAlpha = tagChipSelectedAlpha,
+                        tagChipUnselectedAlpha = tagChipUnselectedAlpha,
+                        tagChipBorderAlpha = tagChipBorderAlpha,
+                        onPlayPlaylist = onPlay,
+                        onYouTubeMusicPlaylistClick = onYouTubeMusicPlaylistClick,
+                        onShowSnackbar = { message ->
+                            scope.launch { snackbarHostState.showNeriSnackbar(message) }
+                        },
+                        onPlayBiliExploreVideo = { songs, song, songIndex ->
+                            pendingPartsLookup?.cancel()
+                            if (shouldShowBiliPartsPicker(song)) {
+                                pendingPartsLookup = scope.launch {
+                                    try {
+                                        val info = vm.getVideoInfoByAvid(song.id)
+                                        if (info.pages.size <= 1) {
+                                            onSongClick(songs, songIndex)
+                                        } else {
+                                            partsInfo = info
+                                            clickedSongCoverUrl = song.coverUrl ?: ""
+                                            showPartsSheet = true
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (e: Exception) {
+                                        NPLogger.e(
+                                            "ExploreScreen",
+                                            composeResources.getString(CoreCommonR.string.search_error),
+                                            e
+                                        )
+                                    }
+                                }
+                            } else {
+                                onSongClick(songs, songIndex)
                             }
                         }
-                        SearchSource.YOUTUBE_MUSIC -> {
-                            YouTubeMusicExploreContent(
-                                browse = YouTubeBrowseState(
-                                    playlists = ui.ytMusicPlaylists,
-                                    loading = ui.ytMusicPlaylistsLoading,
-                                    error = ui.ytMusicPlaylistsError?.asString()
-                                ),
-                                onRetry = vm::loadYtMusicPlaylists,
-                                onClick = onYouTubeMusicPlaylistClick,
-                                offlineMode = offlineMode,
-                                isTabletLayout = isTabletLayout,
-                                gridState = youtubeGridState
-                            )
-                        }
-                        SearchSource.MUSIC_SERVER -> Unit
-                        SearchSource.LINK_RECOGNITION -> ExploreLinkRecognitionPlaceholder(
-                            horizontalPadding = searchPanelHorizontalPadding,
-                            bottomPadding = miniPlayerHeight
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -1234,140 +1239,51 @@ fun ExploreScreen(
 
     if (showPartsSheet && partsInfo != null) {
         val currentPartsInfo = partsInfo!!
-        BackHandler(enabled = partsSelectionMode) { exitPartsSelection() }
-        ModalBottomSheet(
-            onDismissRequest = {
+        ExploreBiliPartsSheet(
+            partsInfo = currentPartsInfo,
+            sheetState = partsSheetState,
+            partsSelectionMode = partsSelectionMode,
+            selectedParts = selectedParts,
+            onDismiss = {
                 showPartsSheet = false
                 exitPartsSelection()
             },
-            sheetState = partsSheetState,
-            sheetGesturesEnabled = false
-        ) {
-            Column(
-                Modifier
-                    .bottomSheetScrollGuard()
-                    .padding(bottom = 12.dp)
-            ) {
-                AnimatedVisibility(visible = partsSelectionMode) {
-                    val allSelected = selectedParts.size == currentPartsInfo.pages.size
-                    TopAppBar(
-                    title = {
-                        Text(
-                            pluralStringResource(
-                                AppR.plurals.common_selected_count,
-                                selectedParts.size,
-                                selectedParts.size
-                            )
-                        )
-                    },
-                        navigationIcon = {
-                            HapticIconButton(onClick = { exitPartsSelection() }) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(AppR.string.explore_exit_selection))
-                            }
-                        },
-                        actions = {
-                            HapticIconButton(onClick = {
-                                selectedParts = if (allSelected) {
-                                    emptySet()
-                                } else {
-                                    currentPartsInfo.pages.map { it.page }.toSet()
-                                }
-                            }) {
-                                Icon(
-                                    imageVector = if (allSelected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                                    contentDescription = if (allSelected) stringResource(AppR.string.explore_deselect_all) else stringResource(AppR.string.explore_select_all)
-                                )
-                            }
-                            HapticIconButton(
-                                onClick = {
-                                    if (selectedParts.isNotEmpty()) {
-                                        scope.launch { partsSheetState.hide() }.invokeOnCompletion {
-                                            if (!partsSheetState.isVisible) {
-                                                showPartsSheet = false
-                                                showExportSheet = true
-                                            }
-                                        }
-                                    }
-                                },
-                                enabled = selectedParts.isNotEmpty()
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, contentDescription = stringResource(AppR.string.explore_export_to_playlist))
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-                    )
+            onExitSelection = ::exitPartsSelection,
+            onToggleSelectAll = {
+                selectedParts = if (selectedParts.size == currentPartsInfo.pages.size) {
+                    emptySet()
+                } else {
+                    currentPartsInfo.pages.map { it.page }.toSet()
                 }
-
-                AnimatedVisibility(visible = !partsSelectionMode) {
-                    Text(
-                        text = currentPartsInfo.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                HorizontalDivider()
-
-                LazyColumn {
-                    itemsIndexed(currentPartsInfo.pages, key = { _, page -> page.page }) { index, page ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = {
-                                        if (partsSelectionMode) {
-                                            selectedParts = if (selectedParts.contains(page.page)) {
-                                                selectedParts - page.page
-                                            } else {
-                                                selectedParts + page.page
-                                            }
-                                        } else {
-                                            onPlayParts(currentPartsInfo, index, clickedSongCoverUrl)
-                                            scope.launch { partsSheetState.hide() }.invokeOnCompletion {
-                                                if (!partsSheetState.isVisible) showPartsSheet = false
-                                            }
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (!partsSelectionMode) {
-                                            partsSelectionMode = true
-                                            selectedParts = setOf(page.page)
-                                        }
-                                    }
-                                )
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (partsSelectionMode) {
-                                Checkbox(
-                                    checked = selectedParts.contains(page.page),
-                                    onCheckedChange = {
-                                        selectedParts = if (selectedParts.contains(page.page)) {
-                                            selectedParts - page.page
-                                        } else {
-                                            selectedParts + page.page
-                                        }
-                                    }
-                                )
-                                Spacer(Modifier.width(16.dp))
-                            }
-                            Text(
-                                text = "P${page.page}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.width(48.dp)
-                            )
-                            Text(
-                                text = page.part,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
+            },
+            onOpenExport = {
+                if (selectedParts.isNotEmpty()) {
+                    scope.launch { partsSheetState.hide() }.invokeOnCompletion {
+                        if (!partsSheetState.isVisible) {
+                            showPartsSheet = false
+                            showExportSheet = true
                         }
                     }
                 }
+            },
+            onTogglePart = { pageNumber ->
+                selectedParts = if (selectedParts.contains(pageNumber)) {
+                    selectedParts - pageNumber
+                } else {
+                    selectedParts + pageNumber
+                }
+            },
+            onEnterSelection = { pageNumber ->
+                partsSelectionMode = true
+                selectedParts = setOf(pageNumber)
+            },
+            onPlayPart = { index ->
+                onPlayParts(currentPartsInfo, index, clickedSongCoverUrl)
+                scope.launch { partsSheetState.hide() }.invokeOnCompletion {
+                    if (!partsSheetState.isVisible) showPartsSheet = false
+                }
             }
-        }
+        )
     }
 
     if (showExportSheet) {
@@ -1873,7 +1789,143 @@ internal fun ExploreSearchTypeBar(
     }
 }
 
-private const val EXPLORE_HISTORY_DISPLAY_LIMIT = 15
+internal const val EXPLORE_HISTORY_DISPLAY_LIMIT = 15
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun ExploreBiliPartsSheet(
+    partsInfo: VideoBasicInfo,
+    sheetState: SheetState,
+    partsSelectionMode: Boolean,
+    selectedParts: Set<Int>,
+    onDismiss: () -> Unit,
+    onExitSelection: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+    onOpenExport: () -> Unit,
+    onTogglePart: (Int) -> Unit,
+    onEnterSelection: (Int) -> Unit,
+    onPlayPart: (Int) -> Unit
+) {
+    BackHandler(enabled = partsSelectionMode, onBack = onExitSelection)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        sheetGesturesEnabled = false
+    ) {
+        Column(
+            Modifier
+                .bottomSheetScrollGuard()
+                .padding(bottom = 12.dp)
+        ) {
+            AnimatedVisibility(visible = partsSelectionMode) {
+                ExploreBiliPartsSelectionTopBar(
+                    selectedCount = selectedParts.size,
+                    allSelected = selectedParts.size == partsInfo.pages.size,
+                    onExitSelection = onExitSelection,
+                    onToggleSelectAll = onToggleSelectAll,
+                    onOpenExport = onOpenExport
+                )
+            }
+            AnimatedVisibility(visible = !partsSelectionMode) {
+                Text(
+                    text = partsInfo.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            HorizontalDivider()
+            LazyColumn {
+                itemsIndexed(partsInfo.pages, key = { _, page -> page.page }) { index, page ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = {
+                                    if (partsSelectionMode) onTogglePart(page.page) else onPlayPart(index)
+                                },
+                                onLongClick = {
+                                    if (!partsSelectionMode) onEnterSelection(page.page)
+                                }
+                            )
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (partsSelectionMode) {
+                            Checkbox(
+                                checked = selectedParts.contains(page.page),
+                                onCheckedChange = { onTogglePart(page.page) }
+                            )
+                            Spacer(Modifier.width(16.dp))
+                        }
+                        Text(
+                            text = "P${page.page}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(48.dp)
+                        )
+                        Text(
+                            text = page.part,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExploreBiliPartsSelectionTopBar(
+    selectedCount: Int,
+    allSelected: Boolean,
+    onExitSelection: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+    onOpenExport: () -> Unit
+) {
+    TopAppBar(
+        title = {
+            Text(
+                pluralStringResource(
+                    AppR.plurals.common_selected_count,
+                    selectedCount,
+                    selectedCount
+                )
+            )
+        },
+        navigationIcon = {
+            HapticIconButton(onClick = onExitSelection) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(AppR.string.explore_exit_selection)
+                )
+            }
+        },
+        actions = {
+            HapticIconButton(onClick = onToggleSelectAll) {
+                Icon(
+                    imageVector = if (allSelected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                    contentDescription = stringResource(
+                        if (allSelected) AppR.string.explore_deselect_all else AppR.string.explore_select_all
+                    )
+                )
+            }
+            HapticIconButton(
+                onClick = onOpenExport,
+                enabled = selectedCount > 0
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.PlaylistAdd,
+                    contentDescription = stringResource(AppR.string.explore_export_to_playlist)
+                )
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+    )
+}
 private val EXPLORE_SEARCH_TYPE_BAR_SOURCES = setOf(
     SearchSource.NETEASE,
     SearchSource.BILIBILI,

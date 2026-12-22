@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.preferences
 
+import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
+import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePreference
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 
@@ -10,7 +12,9 @@ internal data class PlaybackQualityPreferences(
     val mobileDataYouTubeAudioQuality: String = "low",
     val mobileDataBiliAudioQuality: String = "low",
     val neteaseAutoSourceSwitchEnabled: Boolean = false,
-    val neteaseLocalSourceFallbackEnabled: Boolean = false
+    val neteaseLocalSourceFallbackEnabled: Boolean = false,
+    val neteasePlaybackSource: NeteaseAudioSourcePreference = NeteaseAudioSourcePreference.GD_MUSIC_FIRST,
+    val gdMusicServiceLine: GdMusicServiceLine = GdMusicServiceLine.DEVELOPER_API
 )
 
 /** 参与歌词来源决策的设置；变化后要清空歌词缓存 */

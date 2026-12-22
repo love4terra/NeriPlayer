@@ -34,7 +34,6 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankType
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
-import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
@@ -86,6 +85,8 @@ internal class HomeMajorSectionEnv(
     val onBiliMusicTypeSelected: (moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankType) -> Unit = {},
     val onRetryBiliMusicRank: () -> Unit = {},
     val onRetryBiliMusicHot: () -> Unit = {},
+    val onRefreshRadarPlaylists: () -> Unit = {},
+    val onRefreshSongSection: (NeteaseHomeSongSource) -> Unit = {},
     /** 点击网易云歌曲小模块标题，进入该小模块的详情页。 */
     val onSongSectionMore: (NeteaseHomeSongSource) -> Unit = {},
     /** 点击网易云歌单小模块标题，进入该分类的更多歌单页。 */
@@ -139,6 +140,7 @@ internal fun LazyGridScope.addHomeBiliMusicBlock(env: HomeMajorSectionEnv) {
         onMoreClick = env.onBiliMusicRankMore,
         onPlay = env.onBiliMusicRankPlay,
         onRetry = env.onRetryBiliMusicRank,
+        onRefresh = env.onRetryBiliMusicRank,
         offlineMode = env.offlineMode
     )
     addBiliMusicHotSection(
@@ -147,6 +149,7 @@ internal fun LazyGridScope.addHomeBiliMusicBlock(env: HomeMajorSectionEnv) {
         onMoreClick = env.onBiliMusicHotMore,
         onPlay = env.onBiliMusicHotPlay,
         onRetry = env.onRetryBiliMusicHot,
+        onRefresh = env.onRetryBiliMusicHot,
         offlineMode = env.offlineMode
     )
 }
@@ -178,7 +181,8 @@ internal fun LazyGridScope.addHomeTrendingBlock(env: HomeMajorSectionEnv) {
             onFavoriteToggle = env.onFavoriteToggle,
             onShowSnackbar = env.onShowSnackbar,
             offlineMode = env.offlineMode,
-            onHeaderClick = { env.onSongSectionMore(source) }
+            onHeaderClick = { env.onSongSectionMore(source) },
+            onRefresh = { env.onRefreshSongSection(source) }
         )
     }
 }
@@ -219,7 +223,8 @@ internal fun LazyGridScope.addHomeRadarBlock(env: HomeMajorSectionEnv) {
             onFavoriteToggle = env.onFavoriteToggle,
             onShowSnackbar = env.onShowSnackbar,
             offlineMode = env.offlineMode,
-            onHeaderClick = { env.onSongSectionMore(source) }
+            onHeaderClick = { env.onSongSectionMore(source) },
+            onRefresh = { env.onRefreshSongSection(source) }
         )
     }
 }
@@ -274,7 +279,10 @@ internal fun LazyGridScope.addHomeRadarPlaylistBlock(env: HomeMajorSectionEnv) {
     ) {
         SectionHeader(
             icon = Icons.Outlined.Explore,
-            title = stringResource(CoreCommonR.string.home_netease_radar_playlists)
+            title = stringResource(CoreCommonR.string.home_netease_radar_playlists),
+            onRefresh = env.onRefreshRadarPlaylists,
+            refreshing = radarPlaylistState.loading,
+            refreshEnabled = !env.offlineMode
         )
     }
     sectionContent(
@@ -298,34 +306,5 @@ internal fun LazyGridScope.addHomeRadarPlaylistBlock(env: HomeMajorSectionEnv) {
                 offlineMode = env.offlineMode
             )
         }
-    }
-}
-
-/**
- * 渲染「推荐歌单」大模块的网易云部分。
- */
-internal fun LazyGridScope.addHomeRecommendedBlock(env: HomeMajorSectionEnv) {
-    if (!env.showRecommended || !env.showOnlineFeeds) return
-    val visibleIds = resolveVisibleHomeSubSectionIds(
-        defaults = HomeRecommendedSubSectionIds.DEFAULT_ORDER,
-        order = env.ui.layout.recommendedOrder,
-        hidden = env.ui.layout.recommendedHidden
-    )
-    visibleIds.forEach { id ->
-        val source = HomeSectionIdMapping.recommendedSourceOf(id) ?: return@forEach
-        val sectionState = env.ui.playlistSections.firstOrNull { it.source == source }
-            ?.takeUnless { it.section.hidden }
-            ?: return@forEach
-        addNeteasePlaylistSection(
-            sectionKey = homeNeteasePlaylistSectionKey(source),
-            registerKey = env.registerKey,
-            sectionState = sectionState,
-            loadingText = env.loadingText,
-            favoriteKeys = env.favoriteKeys,
-            onItemClick = env.onItemClick,
-            onShowSnackbar = env.onShowSnackbar,
-            offlineMode = env.offlineMode,
-            onHeaderClick = { env.onPlaylistSectionMore(source) }
-        )
     }
 }

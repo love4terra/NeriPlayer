@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.report
 
 import moe.ouom.neriplayer.core.player.runtime.report.PlatformPlayReportEvent
 import moe.ouom.neriplayer.data.identity.neteaseSongIdOfLocalCopyOrNull
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.comments.CommentPlatform
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
@@ -37,6 +38,13 @@ internal fun platformPlayHistoryTarget(song: SongItem): PlatformPlayHistoryTarge
         CommentPlatform.NETEASE -> PlatformPlayHistoryTarget.Netease(source.resourceId)
         CommentPlatform.BILIBILI -> PlatformPlayHistoryTarget.Bili
     }
+}
+
+/** 未带网易云来源标识的本地歌曲交给 NeteaseLocalSongMatcher 按时长与多维元数据匹配 */
+internal fun isNeteaseLocalScrobbleCandidate(song: SongItem): Boolean {
+    if (song.durationMs <= 0L) return false
+    if (song.playbackSourceKey() != "local") return false
+    return LocalSongSupport.isLocalSong(song)
 }
 
 /**

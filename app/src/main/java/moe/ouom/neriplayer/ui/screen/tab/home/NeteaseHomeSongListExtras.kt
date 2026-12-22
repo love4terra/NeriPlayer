@@ -87,10 +87,11 @@ internal class NeteaseDailyRecommendListState(
      * 换日期失败时把选中项退回列表里还显示着的那一天；
      * 同一天刷新失败则什么都不动，旧列表照常可用
      */
-    suspend fun load(): Result<List<SongItem>> {
+    suspend fun load(afresh: Boolean = false): Result<List<SongItem>> {
         val target = selectedDate
         return runCatching {
-            val page = target?.let { loader.loadHistory(it) } ?: loader.loadToday()
+            val page = target?.let { loader.loadHistory(it) }
+                ?: if (afresh) loader.loadToday(afresh = true) else loader.loadToday()
             reasons = page.reasons
             shownDate = target
             page.songs

@@ -60,7 +60,7 @@ internal class AudioDownloadAttemptPreparation(
                     preferredQuality = downloadAudioQuality.biliQuality
                 )
                 else -> AudioDownloadSourceResolver.resolveNetease(
-                    songId = song.id,
+                    song = song,
                     preferredQuality = downloadAudioQuality.neteaseQuality
                 )
             }
