@@ -15,6 +15,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.URI
 
 class GdMusicClientTest {
 
@@ -289,5 +290,92 @@ class GdMusicClientTest {
         assertEquals(2, playerCalls)
         assertEquals(2, timeCalls)
         assertEquals(1, checksumCalls)
+    }
+
+    @Test
+    fun `cloudflare 403 switches a web line to WebView for the rest of the run`() = runTest {
+        var apiViaOkHttp = 0
+        val fetchedUrls = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            when (request.url.encodedPath) {
+                "/js/player.js" -> jsonResponse(request, 200, """var mkPlayer={version:"2026.11.22"};""")
+                "/time" -> jsonResponse(request, 200, "1700000000")
+                "/api.php" -> {
+                    apiViaOkHttp++
+                    jsonResponse(request, 403, "<html>Just a moment...</html>")
+                }
+                else -> error("Unexpected path: ${request.url}")
+            }
+        }.build()
+        val gdClient = GdMusicClient(
+            okHttpClient = client,
+            serviceLineProvider = { GdMusicServiceLine.DOMESTIC_WEB },
+            clockMs = { 1_700_000_000_000L },
+            webFetcher = object : GdMusicWebFetcher {
+                override suspend fun fetch(url: String): GdMusicWebFetchResult {
+                    fetchedUrls += url
+                    return GdMusicWebFetchResult(
+                        200,
+                        """{"url":"https://m1.music.126.net/from-webview.mp3","br":320,"size":1024}"""
+                    )
+                }
+            }
+        )
+
+        val first = gdClient.resolveNeteaseUrl(186016L, "晴天", "周杰伦", 269_000L, "exhigh")
+        assertNotNull(first)
+        assertEquals("https://m1.music.126.net/from-webview.mp3", first!!.url)
+        assertEquals(1, apiViaOkHttp)
+        assertEquals(1, fetchedUrls.size)
+        assertEquals("/api.php", URI(fetchedUrls.single()).path)
+        assertTrue(fetchedUrls.single().contains("s="))
+
+        val second = gdClient.resolveNeteaseUrl(186017L, "晴天 2", "周杰伦", 269_000L, "exhigh")
+        assertNotNull(second)
+        assertEquals("https://m1.music.126.net/from-webview.mp3", second!!.url)
+        assertEquals(1, apiViaOkHttp)
+        assertEquals(2, fetchedUrls.size)
+        assertTrue(fetchedUrls.last().contains("id=186017"))
+    }
+
+    @Test
+    fun `webview fallback also carries the site metadata requests after Cloudflare 403`() = runTest {
+        val okHttpPaths = mutableListOf<String>()
+        val fetchedPaths = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            okHttpPaths += request.url.encodedPath
+            when (request.url.encodedPath) {
+                "/js/player.js" -> jsonResponse(request, 403, "<html>Verify you are human</html>")
+                else -> error("Unexpected path: ${request.url}")
+            }
+        }.build()
+        val gdClient = GdMusicClient(
+            okHttpClient = client,
+            serviceLineProvider = { GdMusicServiceLine.INTERNATIONAL_WEB },
+            clockMs = { 1_700_000_000_000L },
+            webFetcher = object : GdMusicWebFetcher {
+                override suspend fun fetch(url: String): GdMusicWebFetchResult {
+                    val path = URI(url).path
+                    fetchedPaths += path
+                    val body = when (path) {
+                        "/js/player.js" -> """var mkPlayer={version:"2026.11.22"};"""
+                        "/time" -> "1700000000"
+                        "/api.php" -> """{"url":"https://m1.music.126.net/intl-webview.mp3","br":320,"size":1024}"""
+                        else -> error("Unexpected WebView path: ${path}")
+                    }
+                    return GdMusicWebFetchResult(200, body)
+                }
+            }
+        )
+
+        val resolved = gdClient.resolveNeteaseUrl(186016L, "晴天", "周杰伦", 269_000L, "exhigh")
+
+        assertNotNull(resolved)
+        assertEquals("https://m1.music.126.net/intl-webview.mp3", resolved!!.url)
+        assertEquals(listOf("/js/player.js"), okHttpPaths)
+        assertEquals(listOf("/js/player.js", "/time", "/api.php"), fetchedPaths)
+        assertTrue(fetchedPaths.last() == "/api.php")
     }
 }

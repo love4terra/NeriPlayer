@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.platform.gdmusic
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
@@ -43,7 +45,8 @@ class GdMusicClient(
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val rateLimiter: GdMusicRateLimiter = GdMusicRateLimiter(),
     private val serviceLineProvider: suspend () -> GdMusicServiceLine = { GdMusicServiceLine.DEVELOPER_API },
-    private val clockMs: () -> Long = System::currentTimeMillis
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val webFetcher: GdMusicWebFetcher? = null
 ) {
     private data class GdWebSiteConfig(
         val version: String,
@@ -53,9 +56,10 @@ class GdMusicClient(
 
     private data class GdWebResponse(val code: Int, val body: String)
 
-    private val webSiteConfigLock = Any()
+    private val webSiteConfigMutex = Mutex()
     private val webSiteConfigs = HashMap<GdMusicServiceLine, GdWebSiteConfig>()
     private val webDigestConstants = ConcurrentHashMap<GdMusicServiceLine, IntArray>()
+    private val webViewLines = ConcurrentHashMap.newKeySet<GdMusicServiceLine>()
 
     companion object {
         private const val TAG = "NERI-GdMusic"
@@ -191,7 +195,7 @@ class GdMusicClient(
         jooxUrl
     }
 
-    private fun fetchTrackUrlWithLadder(
+    private suspend fun fetchTrackUrlWithLadder(
         source: String,
         trackId: String,
         bitrates: List<Int>,
@@ -225,7 +229,7 @@ class GdMusicClient(
         return null
     }
 
-    private fun searchMatchingJooxTrack(
+    private suspend fun searchMatchingJooxTrack(
         title: String,
         artist: String,
         durationMs: Long,
@@ -285,7 +289,7 @@ class GdMusicClient(
         )
     }
 
-    private fun executeApiGet(
+    private suspend fun executeApiGet(
         params: Map<String, String>,
         tier: RequestTier,
         serviceLine: GdMusicServiceLine
@@ -336,7 +340,7 @@ class GdMusicClient(
      * 先读取 player.js 的版本与 /time 的服务器时间，再用站点 crc32.min.js 对应的
      * 改常量 MD5 生成 s 参数。401 先刷新站点信息，再尝试从公开脚本学习新常量。
      */
-    private fun executeWebApiGet(
+    private suspend fun executeWebApiGet(
         params: Map<String, String>,
         serviceLine: GdMusicServiceLine,
         tier: RequestTier
@@ -367,7 +371,7 @@ class GdMusicClient(
                 in 200..299 -> return response.body
                 401 -> {
                     if (!refreshed) {
-                        synchronized(webSiteConfigLock) { webSiteConfigs.remove(serviceLine) }
+                        webSiteConfigMutex.withLock { webSiteConfigs.remove(serviceLine) }
                         refreshed = true
                         needsSlot = true
                         continue
@@ -404,7 +408,54 @@ class GdMusicClient(
         return webBaseUrl(serviceLine) + "/api.php?" + query + "&s=" + signature
     }
 
-    private fun executeWebGet(url: String, serviceLine: GdMusicServiceLine): GdWebResponse? {
+    /**
+     * 网页线路先走普通请求；Cloudflare 签发的 clearance 只对 WebView 的浏览器
+     * 上下文有效，所以第一次收到 403 时改由原生 WebView 读取响应，并在本次运行
+     * 继续对该线路使用 WebView，避免每一首歌都重新撞一次 403。
+     */
+    private suspend fun executeWebGet(url: String, serviceLine: GdMusicServiceLine): GdWebResponse? {
+        if (serviceLine in webViewLines && webFetcher != null) {
+            return executeWebViewGet(url, serviceLine)
+        }
+
+        val response = executeOkHttpWebGet(url, serviceLine) ?: return null
+        if (response.code != 403 || webFetcher == null) return response
+
+        NPLogger.i(TAG, "GD Music网页请求遇到HTTP 403，切换到Android WebView line=${serviceLine.storageValue}")
+        val webResponse = executeWebViewGet(url, serviceLine) ?: return response
+        webViewLines.add(serviceLine)
+        return webResponse
+    }
+
+    private suspend fun executeWebViewGet(
+        url: String,
+        serviceLine: GdMusicServiceLine
+    ): GdWebResponse? {
+        val fetcher = webFetcher ?: return null
+        val result = try {
+            fetcher.fetch(url)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Exception) {
+            NPLogger.w(TAG, "GD Music WebView请求异常 line=${serviceLine.storageValue}", t)
+            null
+        }
+        if (result == null) {
+            NPLogger.w(TAG, "GD Music WebView未取得响应 line=${serviceLine.storageValue}")
+            return null
+        }
+        if (result.status !in 100..599) {
+            NPLogger.w(TAG, "GD Music WebView返回无效HTTP状态 code=${result.status}")
+            return null
+        }
+        if (result.status == 429) {
+            rateLimiter.recordRateLimited()
+            NPLogger.w(TAG, "GD Music WebView请求触发HTTP 429限流")
+        }
+        return GdWebResponse(result.status, result.body)
+    }
+
+    private fun executeOkHttpWebGet(url: String, serviceLine: GdMusicServiceLine): GdWebResponse? {
         val request = Request.Builder()
             .url(url)
             .get()
@@ -435,48 +486,46 @@ class GdMusicClient(
         }
     }
 
-    private fun getWebSiteConfig(
+    private suspend fun getWebSiteConfig(
         serviceLine: GdMusicServiceLine,
         tier: RequestTier
-    ): GdWebSiteConfig? {
-        synchronized(webSiteConfigLock) {
-            val cached = webSiteConfigs[serviceLine]
-            if (cached != null && clockMs() < cached.expiresAtMs) return cached
+    ): GdWebSiteConfig? = webSiteConfigMutex.withLock {
+        val cached = webSiteConfigs[serviceLine]
+        if (cached != null && clockMs() < cached.expiresAtMs) return@withLock cached
 
-            val base = webBaseUrl(serviceLine)
-            if (!rateLimiter.tryAcquireSlot(tier)) return null
-            val script = executeWebGet(base + "/js/player.js", serviceLine)
-            if (script == null || script.code !in 200..299) {
-                NPLogger.w(TAG, "GD Music网页版本信息读取失败 code=${script?.code}")
-                return null
-            }
-            if (!rateLimiter.tryAcquireSlot(tier)) return null
-            val timeResponse = executeWebGet(base + "/time", serviceLine)
-            if (timeResponse == null || timeResponse.code !in 200..299) {
-                NPLogger.w(TAG, "GD Music网页服务器时间读取失败 code=${timeResponse?.code}")
-                return null
-            }
-            val receivedAt = clockMs()
-            val seconds = timeResponse.body.trim().toDoubleOrNull()
-            val version = WEB_VERSION_REGEX.find(script.body)?.groupValues?.get(1)
-            if (version == null || seconds == null ||
-                seconds < 1_000_000_000.0 || seconds > 10_000_000_000.0
-            ) {
-                NPLogger.w(TAG, "GD Music网页协议信息无效 line=${serviceLine.storageValue}")
-                return null
-            }
-            val offsetMs = (seconds * 1000.0).toLong() - receivedAt
-            val config = GdWebSiteConfig(
-                version = version,
-                offsetMs = offsetMs,
-                expiresAtMs = receivedAt + WEB_SITE_CONFIG_TTL_MS
-            )
-            webSiteConfigs[serviceLine] = config
-            return config
+        val base = webBaseUrl(serviceLine)
+        if (!rateLimiter.tryAcquireSlot(tier)) return@withLock null
+        val script = executeWebGet(base + "/js/player.js", serviceLine)
+        if (script == null || script.code !in 200..299) {
+            NPLogger.w(TAG, "GD Music网页版本信息读取失败 code=${script?.code}")
+            return@withLock null
         }
+        if (!rateLimiter.tryAcquireSlot(tier)) return@withLock null
+        val timeResponse = executeWebGet(base + "/time", serviceLine)
+        if (timeResponse == null || timeResponse.code !in 200..299) {
+            NPLogger.w(TAG, "GD Music网页服务器时间读取失败 code=${timeResponse?.code}")
+            return@withLock null
+        }
+        val receivedAt = clockMs()
+        val seconds = timeResponse.body.trim().toDoubleOrNull()
+        val version = WEB_VERSION_REGEX.find(script.body)?.groupValues?.get(1)
+        if (version == null || seconds == null ||
+            seconds < 1_000_000_000.0 || seconds > 10_000_000_000.0
+        ) {
+            NPLogger.w(TAG, "GD Music网页协议信息无效 line=${serviceLine.storageValue}")
+            return@withLock null
+        }
+        val offsetMs = (seconds * 1000.0).toLong() - receivedAt
+        val config = GdWebSiteConfig(
+            version = version,
+            offsetMs = offsetMs,
+            expiresAtMs = receivedAt + WEB_SITE_CONFIG_TTL_MS
+        )
+        webSiteConfigs[serviceLine] = config
+        config
     }
 
-    private fun tryAdaptWebDigest(serviceLine: GdMusicServiceLine, tier: RequestTier): Boolean {
+    private suspend fun tryAdaptWebDigest(serviceLine: GdMusicServiceLine, tier: RequestTier): Boolean {
         if (!rateLimiter.tryAcquireSlot(tier)) return false
         val response = executeWebGet(webBaseUrl(serviceLine) + "/js/crc32.min.js", serviceLine)
             ?: return false

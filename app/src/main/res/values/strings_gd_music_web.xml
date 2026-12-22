@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gd_music_web_challenge_title">GD Music 网页验证</string>
+    <string name="gd_music_web_challenge_message">Cloudflare 要求完成一次人机验证。通过后会自动继续播放，无需重新点选歌曲。</string>
+</resources>

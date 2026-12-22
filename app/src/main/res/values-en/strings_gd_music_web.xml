@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gd_music_web_challenge_title">GD Music web verification</string>
+    <string name="gd_music_web_challenge_message">Cloudflare needs a quick human verification. Playback will continue automatically afterward; you do not need to tap the song again.</string>
+</resources>

@@ -70,6 +70,7 @@ import moe.ouom.neriplayer.platform.lyrics.api.client.LrcLibClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.data.model.netease.playback.GdMusicServiceLine
 import moe.ouom.neriplayer.data.model.netease.playback.NeteaseAudioSourcePreference
+import moe.ouom.neriplayer.core.gdmusic.GdMusicWebViewFetcher
 import moe.ouom.neriplayer.platform.gdmusic.GdMusicClient
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.platform.search.api.client.CloudMusicSearchApi
@@ -498,7 +499,8 @@ object AppContainer {
     val gdMusicClient by lazy {
         GdMusicClient(
             okHttpClient = sharedOkHttpClient,
-            serviceLineProvider = ::currentGdMusicServiceLine
+            serviceLineProvider = ::currentGdMusicServiceLine,
+            webFetcher = GdMusicWebViewFetcher(applicationContext)
         )
     }
 

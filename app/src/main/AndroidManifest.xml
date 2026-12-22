@@ -321,6 +321,14 @@
             android:process=":youtube_web_login"
             android:theme="@style/Theme.Material3.DayNight.NoActionBar"
             />
+        <activity
+            android:name=".activity.gdmusic.GdMusicWebChallengeActivity"
+            android:configChanges="uiMode|locale|layoutDirection|orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.NeriPlayer"
+            android:windowSoftInputMode="adjustResize" />
 
         <receiver
             android:name=".core.update.install.AppUpdateInstallReceiver"
